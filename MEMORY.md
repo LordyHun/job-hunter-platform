@@ -22,8 +22,9 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 127 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on GitHub. Each
-feature was also tried in the browser on a separate test copy. The owner's install runs on a Mac.
+**Verified:** 127 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
+runs on a Mac.
 
 **Plan:** the milestones and issues of the GitHub repository. Close or update an issue when the work
 on it changes.
