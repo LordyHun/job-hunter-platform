@@ -1,9 +1,16 @@
 name: job-hunter
 
+# Docker keeps each container's output until the disk is full, unless it is limited. This keeps
+# at most five compressed files of 10 MB each per container. `docker compose logs` still works.
+x-logging: &logging
+  driver: local
+  options: { max-size: 10m, max-file: "5" }
+
 services:
   db:
     image: postgres:19-trixie
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: jobhunter
       POSTGRES_DB: jobhunter
@@ -20,6 +27,7 @@ services:
   api:
     build: { context: ., target: api }
     restart: unless-stopped
+    logging: *logging
     environment: &app-env
       DATABASE_URL: postgresql+psycopg://jobhunter:${POSTGRES_PASSWORD}@db:5432/jobhunter
       SECRET_KEY: ${SECRET_KEY:?set it in .env}
@@ -36,6 +44,7 @@ services:
   worker:
     build: { context: ., target: worker }
     restart: unless-stopped
+    logging: *logging
     init: true
     environment:
       <<: *app-env

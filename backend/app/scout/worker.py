@@ -2,11 +2,14 @@
 
 import logging
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app import notifications
 from app.db import SessionLocal, engine
 from app.models import Run, Schedule, User, now
 from app.scout.prompt_builder import build_prompt
@@ -59,6 +62,17 @@ def plan_usage(provider: str) -> dict | None:
         return None
 
 
+@contextmanager
+def saving_notifications(db: Session) -> Iterator[None]:
+    """Notifications are never worth failing a run for, or holding up the worker."""
+    try:
+        yield
+        db.commit()
+    except Exception:
+        log.exception("Could not save notifications")
+        db.rollback()
+
+
 def ask_ai(db: Session, run: Run) -> None:
     brief = build_prompt(db, run)
     run.prompt_text = brief.text
@@ -92,24 +106,29 @@ def execute(db: Session, run: Run) -> None:
     run.finished_at = now()
     db.commit()
     log.info("Run %s %s: %s new jobs", run.id, run.status, run.jobs_new)
+    with saving_notifications(db):
+        notifications.after_run(db, run)
 
 
 def fail_interrupted_runs(db: Session) -> None:
     """Only this worker runs them, one at a time inside tick, so one still running between ticks
     was cut off: by a restart, or by an error while saving how it ended. Left running, it would
     block its schedule and the Check postings button."""
-    db.execute(
-        update(Run)
-        .where(Run.status == "running")
-        .values(status="failed", error="Stopped before it finished", finished_at=now())
-    )
+    interrupted = db.scalars(select(Run).where(Run.status == "running")).all()
+    for run in interrupted:
+        run.status, run.error, run.finished_at = "failed", "Stopped before it finished", now()
     db.commit()
+    for run in interrupted:
+        with saving_notifications(db):
+            notifications.after_run(db, run)
 
 
 def tick(db: Session) -> None:
     fail_interrupted_runs(db)
     queue_due_schedules(db)
     queue_daily_checks(db)
+    with saving_notifications(db):
+        notifications.follow_ups_due(db)
     run = db.scalar(select(Run).where(Run.status == "queued").order_by(Run.id).limit(1))
     if run:
         execute(db, run)

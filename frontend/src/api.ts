@@ -87,6 +87,19 @@ export type Company = {
   excluded_reason: string | null;
 };
 
+export type AppNotification = {
+  id: number;
+  kind: "run_failed" | "plan_limit" | "new_jobs" | "follow_up";
+  title: string;
+  body: string;
+  run_id: number | null;
+  job_id: number | null;
+  created_at: string;
+  read_at: string | null;
+};
+
+export type NotificationList = { unread: number; items: AppNotification[] };
+
 export class ApiError extends Error {
   status: number;
 
@@ -138,6 +151,9 @@ export const isActive = (run: Run) => run.status === "queued" || run.status === 
 
 export const useRuns = () =>
   useApi<Run[]>("/runs", (runs) => (runs?.some(isActive) ? 5000 : false));
+
+// Checked every minute, for the unread count on every page.
+export const useNotifications = () => useApi<NotificationList>("/notifications", () => 60_000);
 
 export function useSend<T = unknown>() {
   return useMutation({

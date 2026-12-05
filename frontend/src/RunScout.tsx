@@ -18,7 +18,10 @@ export function RunScout() {
 
   // Shows what changed as soon as a run finishes.
   useDidUpdate(() => {
-    if (!active) queryClient.invalidateQueries({ queryKey: ["/jobs"] });
+    if (!active) {
+      queryClient.invalidateQueries({ queryKey: ["/jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/notifications"] });
+    }
   }, [!active]);
 
   return (
