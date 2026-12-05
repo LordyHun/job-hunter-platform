@@ -3,7 +3,9 @@ from typing import ClassVar
 
 from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
+
+from app.links import clean_link
 
 
 def now() -> datetime:
@@ -148,6 +150,11 @@ class Job(Base):
         cascade="all, delete-orphan",
         order_by="JobEvent.occurred_at, JobEvent.id",
     )
+
+    @validates("url", "source_url")
+    def _without_tracking(self, _column: str, url: str | None) -> str | None:
+        """However a link is saved, its tracking parameters are left out."""
+        return clean_link(url)
 
 
 class JobEvent(Base):

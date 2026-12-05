@@ -80,7 +80,7 @@ export function Job() {
                 <Text size="sm" c="dimmed">
                   Source:{" "}
                   {job.source_url ? (
-                    <Anchor href={job.source_url} target="_blank">
+                    <Anchor href={job.source_url} target="_blank" rel="noreferrer">
                       {job.source}
                     </Anchor>
                   ) : (

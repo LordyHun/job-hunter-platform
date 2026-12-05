@@ -1,10 +1,16 @@
+import http.server
+import socket
+import threading
+import time
+from contextlib import suppress
 from datetime import UTC, datetime
 
 import pytest
 
 from app.jobs import add_event, find_job, mark_posting, new_job, record_check
 from app.models import Job
-from app.sources.posting_check import UnsafeUrl, fetch_public_page
+from app.sources import posting_check
+from app.sources.posting_check import UnsafeUrl, check_page, fetch_public_page
 
 
 def make_job(db, user, company="Acme", title="Engineer", url="https://acme.test/jobs/12345") -> Job:
@@ -71,3 +77,83 @@ def test_latest_status_event_wins_even_when_added_out_of_order(db, user):
 def test_posting_checks_never_reach_private_addresses(url):
     with pytest.raises(UnsafeUrl):
         fetch_public_page(url)
+
+
+def test_links_are_saved_without_tracking(db, user):
+    job = make_job(db, user, url="https://acme.test/jobs/12345?utm_source=chatgpt.com")
+    job.source_url = "https://feed.test/jobs/12345?ref=api&id=9"
+    db.commit()
+    db.refresh(job)
+    assert (job.url, job.source_url) == (
+        "https://acme.test/jobs/12345",
+        "https://feed.test/jobs/12345?id=9",
+    )
+
+
+@pytest.mark.parametrize("url", ["https://jobs..acme.test/1", f"https://{'a' * 64}.acme.test/1"])
+def test_a_link_whose_name_cannot_be_looked_up_is_unclear(url):
+    assert check_page(url) == "unclear"
+
+
+def test_a_name_that_changes_its_answer_cannot_reach_private_addresses(monkeypatch):
+    """A name can answer with a public address to the check and a private one to the connection."""
+    requests = []
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"<p>A job</p>" * 100)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    answers = iter(["93.184.216.34"])
+
+    def lookup(host, port, *args, **kwargs):
+        address = next(answers, "127.0.0.1")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port or 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    try:
+        with pytest.raises(UnsafeUrl):
+            fetch_public_page(f"http://jobs.acme.test:{server.server_port}/12345")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert requests == []
+
+
+def test_a_page_that_trickles_in_is_given_up_on(monkeypatch):
+    """httpx's timeout restarts with every byte, so this page would take 30 seconds."""
+
+    class Trickle(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            with suppress(OSError):  # the check hangs up
+                for _ in range(100):
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                    time.sleep(0.3)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Trickle)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(posting_check, "FETCH_SECONDS", 1)
+    # Local addresses are refused, so the address checks are switched off for this test.
+    monkeypatch.setattr(posting_check, "_require_public", lambda url: None)
+    monkeypatch.setattr(posting_check, "_require_public_peer", lambda event, info: None)
+    started = time.monotonic()
+    try:
+        assert check_page(f"http://127.0.0.1:{server.server_port}/jobs/12345") == "unclear"
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert time.monotonic() - started < 3

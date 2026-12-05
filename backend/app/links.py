@@ -1,8 +1,8 @@
-"""Decides when two links lead to the same job posting."""
+"""Cleans links, and decides when two lead to the same job posting."""
 
 import re
 from itertools import pairwise
-from urllib.parse import parse_qsl, unquote, urlencode
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlencode, urlunsplit
 
 from app.sources import web_link
 from app.sources.career_boards import board_from_url, posting_from_url
@@ -39,6 +39,34 @@ ID_NAMES = re.compile(
     r".*(?:job|opening|opportunity|position|posting|req|requisition|vacancy)[_-]?id"
     r"|(?:.*_)?jid|jk|jl|job|req|vacancy"
 )
+# Query parameters that only say where a visit came from, such as utm_source=newsletter
+TRACKING = re.compile(
+    r"utm_.*|_ga|_gl|_hsenc|_hsmi|__hs[a-z]+|dclid|fbclid|gad_campaignid|gad_source|gbraid"
+    r"|gclid|gclsrc|gh_src|hsctatracking|igshid|lever-origin|lever-source|li_fat_id|mc_cid"
+    r"|mc_eid|mkt_tok|msclkid|srsltid|trackingid|trk|trkinfo|ttclid|twclid|wbraid|yclid"
+)
+# Some sites name a job's reference number with one of these, so they go only when they name a
+# source, as in ref=newsletter, and stay when they have a number, as in ref=4521.
+SOURCE = {"ref", "referer", "referrer", "source", "src"}
+
+
+def clean_link(url: str | None) -> str | None:
+    """The link without its tracking parameters. Anything that isn't a web link is kept as is."""
+    if not (link := web_link(url)):
+        return url
+    parameters = link.query.split("&")
+    if not any(_tracks(parameter) for parameter in parameters):
+        return url
+    kept = [parameter for parameter in parameters if parameter and not _tracks(parameter)]
+    return urlunsplit(link._replace(query="&".join(kept)))
+
+
+def _tracks(parameter: str) -> bool:
+    name, _, value = parameter.partition("=")
+    name = unquote_plus(name).lower().removesuffix("[]")
+    if name in SOURCE:
+        return not re.search(r"\d", unquote_plus(value))
+    return TRACKING.fullmatch(name) is not None
 
 
 def link_key(url: str | None) -> str | None:

@@ -2,12 +2,13 @@ from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl
+from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl, field_validator
 from sqlalchemy import select
 
 from app.auth import CurrentUser, Db, get_owned
 from app.jobs import ApplicationStatus, add_event, find_job, mark_posting, new_job, refresh_status
 from app.models import Company, Job, JobEvent
+from app.sources import web_link
 
 router = APIRouter(prefix="/jobs")
 
@@ -57,6 +58,13 @@ class NewJob(BaseModel):
     company: str
     title: str
     url: HttpUrl | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _usable_host(cls, url: HttpUrl | None) -> HttpUrl | None:
+        if url and not web_link(str(url)):
+            raise ValueError("This link's address isn't valid")
+        return url
 
 
 class JobUpdate(BaseModel):

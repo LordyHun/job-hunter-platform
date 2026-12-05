@@ -3,7 +3,8 @@
 import ipaddress
 import socket
 from collections import Counter
-from urllib.parse import urljoin, urlsplit
+from typing import Any
+from urllib.parse import urljoin
 
 import httpx
 from sqlalchemy import select
@@ -12,10 +13,11 @@ from sqlalchemy.orm import Session
 from app.jobs import CheckResult, record_check
 from app.links import link_key
 from app.models import Job, User, now
-from app.sources import HEADERS, Posting, plain_text
+from app.sources import FETCH_SECONDS, HEADERS, Posting, plain_text, too_slow, web_link
 from app.sources.blocked_sites import is_blocked
 from app.sources.career_boards import posting_from_url, read_board
 from app.sources.closed_notice import says_closed
+from app.time_limits import time_limit
 
 MAX_PAGE_BYTES = 2_000_000
 OUTCOMES = {"open": "still open", "removed": "not found once", "unclear": "unclear"}
@@ -31,22 +33,36 @@ class BlockedSite(UnsafeUrl):
 
 def _require_public(url: str) -> None:
     """Job links come from the web, so never let one reach the home network or tailnet."""
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    if not (link := web_link(url)):
         raise UnsafeUrl(url)
-    for address in socket.getaddrinfo(parts.hostname, None):
+    for address in socket.getaddrinfo(link.hostname, None):
         if not ipaddress.ip_address(address[4][0]).is_global:
             raise UnsafeUrl(url)
 
 
+def _require_public_peer(event: str, info: dict[str, Any]) -> None:
+    """Checks the address each connection reached, before anything is sent on it.
+
+    httpcore calls this as it works. It looks the name up again to connect, and a name can give a
+    public address to the check above and a private one a moment later.
+    """
+    if event != "connection.connect_tcp.complete":
+        return
+    stream = info["return_value"]
+    address = stream.get_extra_info("server_addr")[0]
+    if not ipaddress.ip_address(address).is_global:
+        stream.close()
+        raise UnsafeUrl(address)
+
+
 def fetch_public_page(url: str) -> tuple[int, str, str]:
     """Returns the status, final address and text of a page."""
-    with httpx.Client(headers=HEADERS, timeout=20) as client:
+    with time_limit(FETCH_SECONDS, too_slow()), httpx.Client(headers=HEADERS, timeout=20) as client:
         for _ in range(6):
             if is_blocked(url):  # inside the loop, so that redirects are covered too
                 raise BlockedSite(url)
             _require_public(url)
-            with client.stream("GET", url) as response:
+            with client.stream("GET", url, extensions={"trace": _require_public_peer}) as response:
                 if response.is_redirect:
                     url = urljoin(url, response.headers["location"])
                     continue

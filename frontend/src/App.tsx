@@ -1,8 +1,19 @@
-import { AppShell, Burger, Button, Center, Group, Loader, NavLink, Title } from "@mantine/core";
+import {
+  AppShell,
+  Burger,
+  Button,
+  Center,
+  Group,
+  Loader,
+  NavLink,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Link, Route, Routes, useLocation } from "react-router";
 
-import { type Account, useApi, useSend } from "./api";
+import { type Account, ApiError, useApi, useSend } from "./api";
 import { Companies } from "./pages/Companies";
 import { Job } from "./pages/Job";
 import { Jobs } from "./pages/Jobs";
@@ -34,7 +45,20 @@ export function App() {
       </Center>
     );
   }
-  if (account.isError) return <Login />;
+  if (account.error instanceof ApiError && account.error.status === 401) return <Login />;
+  if (account.isError) {
+    // Such as while the app is being rebuilt. Logging in again wouldn't help.
+    return (
+      <Center h="100vh" p="md">
+        <Stack align="center">
+          <Text>Can't reach the app right now: {account.error.message}</Text>
+          <Button onClick={() => account.refetch()} loading={account.isFetching}>
+            Try again
+          </Button>
+        </Stack>
+      </Center>
+    );
+  }
 
   return (
     <AppShell

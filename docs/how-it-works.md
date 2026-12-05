@@ -79,7 +79,9 @@ completely.
 ## A scout run
 
 A run starts when a schedule comes due or when you click **Run scout now** and pick a prompt and an
-AI subscription. Runs happen one at a time, in the order they were queued.
+AI subscription. Runs happen one at a time, in the order they were queued. So that one slow site
+can't hold up the others, a run stops after 90 minutes, the AI after 45, and each page, feed or
+career board gets one minute.
 
 ```mermaid
 sequenceDiagram
@@ -264,6 +266,10 @@ title.
   board links are compared by their posting ID. A link that could lead to several jobs, such as a
   careers home page, never matches anything.
 
+Links are saved without tracking parameters such as `utm_source=newsletter`, `gclid` or
+`gh_src`. `ref` and `source` are removed when they name a source, as in `ref=newsletter`, and kept
+when they hold a number, because some sites use them for the job's reference.
+
 A link only matches within the same company. That way a link copied onto the wrong company can't
 merge two different jobs.
 
@@ -293,9 +299,11 @@ limit and a weekly or monthly one, the longer one is shown. Claude logins made w
   app doesn't open their pages, and the AI is told not to. Claude is also denied fetching them, while
   Codex has no setting for blocking a site. Either AI may still see them in its web search results.
 - **Web pages can't reach your home network.** The worker uses public DNS, and posting checks
-  refuse links to private, local or Tailscale addresses, including after a redirect.
+  refuse links to private, local or Tailscale addresses, including after a redirect, and also when
+  a site's name points somewhere else by the time the check connects.
 - **The app is only reachable from your own devices.** It listens on the Pi itself, and
-  `tailscale serve` makes it available over HTTPS on your tailnet. Logins last 30 days.
+  `tailscale serve` makes it available over HTTPS on your tailnet. Logins last 30 days. Job sites
+  you open from the app aren't told its address.
 - **Keep contact details out of your profile.** It's sent with every prompt, and the AI visits web
   pages while it works.
 

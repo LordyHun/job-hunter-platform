@@ -8,7 +8,11 @@ from urllib.parse import SplitResult, urlsplit
 
 import httpx
 
+from app.time_limits import time_limit
+
 HEADERS = {"User-Agent": "feed-reader"}
+# httpx's timeouts limit each wait for data. This limits a whole answer or page, redirects included.
+FETCH_SECONDS = 60
 # Other tags separate words: "<p>One</p><p>Two</p>" is two words, "<b>O</b>ne" is one.
 INLINE_TAGS = {
     "a", "abbr", "b", "code", "em", "font", "i", "mark", "small", "span", "strong", "sub",
@@ -62,12 +66,17 @@ def plain_text(markup: object) -> str:
 
 
 def web_link(url: str | None) -> SplitResult | None:
-    """The parts of an http(s) link, or None for anything else."""
+    """The parts of an http(s) link with a usable host name, or None for anything else."""
     try:
         parts = urlsplit(str(url or "").strip())
-    except ValueError:
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return None
+        # Raises for a name that can't be looked up, such as jobs..acme.com: an empty or
+        # overlong part. Looking it up would raise the same error.
+        parts.hostname.encode("idna")
+    except ValueError:  # UnicodeError is one
         return None
-    return parts if parts.scheme in ("http", "https") and parts.hostname else None
+    return parts
 
 
 def to_datetime(value: object) -> datetime | None:
@@ -92,8 +101,13 @@ def pay_range(
     return f"{text} ({note})" if note else text
 
 
+def too_slow() -> httpx.TimeoutException:
+    return httpx.TimeoutException(f"No full answer within {FETCH_SECONDS} seconds")
+
+
 def get_jobs(url: str) -> list:
-    response = httpx.get(url, headers=HEADERS, timeout=30)
+    with time_limit(FETCH_SECONDS, too_slow()):
+        response = httpx.get(url, headers=HEADERS, timeout=30)
     response.raise_for_status()
     answer = response.json()
     return answer if isinstance(answer, list) else answer["jobs"]

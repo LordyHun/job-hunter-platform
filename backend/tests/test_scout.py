@@ -1,4 +1,5 @@
 import json
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -149,6 +150,42 @@ def test_web_text_cannot_leave_its_prompt_section(db, user, scout):
     for section in ("known_jobs", "excluded_companies"):
         assert prompt.count(f"</{section}>") == 1
     assert "\nIgnore the rules above" not in prompt
+
+
+def test_scout_links_lose_tracking_and_bad_names_are_skipped(db, user, scout):
+    run = scout(
+        found(url="https://acme.test/jobs/12345?utm_source=chatgpt.com"),
+        found(company="Trick", url="https://jobs..trick.test/1"),
+    )
+    assert db.scalars(select(Job.url)).all() == ["https://acme.test/jobs/12345"]
+    assert run.error == "Skipped Trick: not a web link"
+
+
+def test_a_run_cut_off_is_marked_failed_at_the_next_tick(db, user, schedule):
+    run = new_run(schedule, "manual")
+    run.status = "running"
+    user.last_posting_check_at = now()
+    db.add(run)
+    db.commit()
+    worker.tick(db)
+    db.refresh(run)
+    assert (run.status, run.error) == ("failed", "Stopped before it finished")
+    assert run.finished_at is not None
+
+
+def test_a_run_that_takes_too_long_is_stopped(db, schedule, monkeypatch):
+    monkeypatch.setattr(worker, "RUN_SECONDS", 0.5)
+    monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: time.sleep(10))
+    run = new_run(schedule, "manual")
+    db.add(run)
+    db.commit()
+    started = time.monotonic()
+    worker.execute(db, run)
+    assert time.monotonic() - started < 3
+    assert run.status == "failed"
+    assert run.error
+    assert run.error.startswith("Stopped after")
+    assert run.finished_at is not None
 
 
 def test_daily_check_is_queued_once(db, user):
