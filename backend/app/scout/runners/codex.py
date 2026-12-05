@@ -3,6 +3,7 @@ import os
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import IO, cast
 
 from app.scout.results import SCHEMA
 from app.scout.runners import RunnerError, failure, run_tool, start_tool
@@ -58,9 +59,10 @@ def plan_usage() -> dict:
     env = {"CODEX_HOME": os.environ["CODEX_HOME"]}
     with tempfile.TemporaryDirectory() as folder, start_tool(args, folder, env) as process:
         # Codex stops without answering if its input is closed, so this can't use run_tool.
-        process.stdin.write("".join(json.dumps(r) + "\n" for r in requests))
-        process.stdin.flush()
-        for line in process.stdout:
+        stdin, stdout = cast("IO[str]", process.stdin), cast("IO[str]", process.stdout)  # pipes
+        stdin.write("".join(json.dumps(r) + "\n" for r in requests))
+        stdin.flush()
+        for line in stdout:
             answer = json.loads(line)
             if answer.get("id") == 2:
                 return _longest_limit(answer)

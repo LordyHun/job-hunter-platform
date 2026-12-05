@@ -45,6 +45,12 @@ Lint, with ruff's line length of 100:
 docker compose run --rm --build tests sh -c "ruff check . && ruff format --check ."
 ```
 
+Backend types, with mypy:
+
+```bash
+docker compose run --rm --build tests mypy
+```
+
 Frontend lint and formatting, with Biome:
 
 ```bash

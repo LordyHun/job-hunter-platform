@@ -171,7 +171,11 @@ def test_records_plan_usage_but_never_fails_for_it(db, schedule, monkeypatch):
         "primary": {"usedPercent": 40, "windowDurationMins": 300, "resetsAt": None},
         "secondary": {"usedPercent": 7, "windowDurationMins": 10080, "resetsAt": 1767225600},
     }
-    answers = iter([{"result": {"rateLimits": limits}}, {"error": {"message": "Not logged in"}}])
+    replies: list[dict] = [
+        {"result": {"rateLimits": limits}},
+        {"error": {"message": "Not logged in"}},
+    ]
+    answers = iter(replies)
     monkeypatch.setattr(codex, "plan_usage", lambda: codex._longest_limit(next(answers)))
     answer = json.dumps({"summary": "Done", "jobs": [], "rechecks": []})
     monkeypatch.setitem(worker.RUNNERS, "codex", lambda prompt, model: answer)

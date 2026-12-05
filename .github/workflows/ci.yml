@@ -31,6 +31,9 @@ jobs:
       - name: Lint
         run: docker compose run --rm --build tests sh -c "ruff check . && ruff format --check ."
 
+      - name: Type-check the backend
+        run: docker compose run --rm tests mypy
+
       - name: Test
         run: docker compose run --rm tests
 

@@ -1,7 +1,7 @@
 """Finding jobs and recording what happens to them."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, get_args
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,7 +14,7 @@ ApplicationStatus = Literal[
     "new", "interested", "applied", "screening", "interviewing", "offer",
     "rejected", "ghosted", "withdrawn", "not_proceeding",
 ]  # fmt: skip
-STATUSES: tuple[str, ...] = ApplicationStatus.__args__
+STATUSES: tuple[str, ...] = get_args(ApplicationStatus)
 CheckResult = Literal["open", "removed", "unclear"]
 
 

@@ -46,8 +46,10 @@ def board_from_url(url: str | None) -> tuple[str, str] | None:
 
 def posting_from_url(url: str | None) -> tuple[str, str, str] | None:
     """The same, plus the posting's id. None if the link is only to the board."""
-    found = _read_link(url)
-    return found if found and found[2] else None
+    if not (found := _read_link(url)):
+        return None
+    kind, slug, posting_id = found
+    return (kind, slug, posting_id) if posting_id else None
 
 
 def read_board(kind: str, slug: str, company: str = "") -> list[Posting]:

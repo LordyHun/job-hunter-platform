@@ -105,6 +105,8 @@ def check_postings(db: Session, user: User) -> Counter[str]:
     boards: dict = {}
     outcomes: Counter[str] = Counter()
     for job in jobs:
+        if job.url is None:  # the query leaves these out
+            continue
         if is_blocked(job.url):
             outcomes["not checked"] += 1
             continue

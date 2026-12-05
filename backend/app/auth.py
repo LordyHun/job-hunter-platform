@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from fastapi import Depends, HTTPException, Request
 from pwdlib import PasswordHash
@@ -29,7 +29,11 @@ def get_current_user(request: Request, db: Db) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def get_owned[T](db: Session, model: type[T], id: int, user: User) -> T:
+class Owned(Protocol):
+    user_id: int
+
+
+def get_owned[T: Owned](db: Session, model: type[T], id: int, user: User) -> T:
     """Load a row, or 404 if it doesn't exist or belongs to someone else."""
     row = db.get(model, id)
     if row is None or row.user_id != user.id:

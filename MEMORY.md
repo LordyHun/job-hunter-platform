@@ -19,10 +19,10 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - A timeline per job, application status from the timeline, duplicate detection, import of the old
   Excel tracker, and ChatGPT plan usage on each run.
 - Docs in `docs/`, and these agent files.
-- CI in `.github/workflows/ci.yml`: ruff, tests, Biome on the frontend, image build and a start-up
-  check on arm64. No deployment step.
+- CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
+  start-up check on arm64. No deployment step.
 
-**Verified:** 127 backend tests, ruff, Biome and the TypeScript check pass, and CI passes on GitHub. Each
+**Verified:** 127 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on GitHub. Each
 feature was also tried in the browser on a separate test copy. The owner's install runs on a Mac.
 
 **Plan:** the milestones and issues of the GitHub repository. Close or update an issue when the work
@@ -71,6 +71,13 @@ Newest first.
 
 ### 2026-12-05
 
+- **mypy (issue 13).** mypy 2.4.1 checks the backend, its tests and the migrations, in CI too, with
+  the Pydantic plugin, `check_untyped_defs`, `strict_equality`, `warn_unreachable` and the other
+  warnings in `pyproject.toml`. Added stubs for croniter and openpyxl. Fixed 25 findings with
+  annotations and a few explicit checks. `get_owned` now only accepts tables with a `user_id`, and
+  a watched company without a board name is skipped. Verified on a separate project: mypy, ruff and
+  127 tests pass, the images build, the app and worker start, and `codex.plan_usage` read the answer
+  of a stand-in command. Open: `--strict` still reports 122 errors and isn't enabled.
 - **Biome (issue 12).** Biome 2.6.10, pinned, lints and formats the frontend, with its recommended
   rules and React domain, and fails on warnings too. typescript-eslint 8.74.0 still requires
   TypeScript below 6.1. CI runs it through a new `frontend-lint` image stage and compose service.

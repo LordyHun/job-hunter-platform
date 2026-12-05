@@ -49,7 +49,7 @@ def link_key(url: str | None) -> str | None:
         posting = posting_from_url(url)
         return "/".join(posting).lower() if posting else None
 
-    host = link.hostname.removeprefix("www.")
+    host = (link.hostname or "").removeprefix("www.")  # web_link only returns links with one
     path = [part for part in unquote(link.path).lower().split("/") if part]
     while path and path[-1] in ("application", "apply", "job"):
         path.pop()

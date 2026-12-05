@@ -5,7 +5,7 @@ from app.importer import MAPPED, import_prompt, import_tracker
 from app.models import Company, Job, Prompt
 
 LINK = "https://jobs.ashbyhq.com/{}/0a1b2c3d-1111-2222-3333-444455556666"
-ROWS = [
+ROWS: list[dict[str, object]] = [
     {"Company": "Acme", "Title": "Engineer", "Original Application URL": LINK.format("acme")},
     {
         "Company": "Acme",
@@ -25,9 +25,10 @@ ROWS = [
 
 def make_tracker(path):
     workbook = Workbook()
-    workbook.active.title = "Profile"
-    workbook.active.append(["Field", "Value"])
-    workbook.active.append(["Core strengths", "Python"])
+    profile = workbook.worksheets[0]
+    profile.title = "Profile"
+    profile.append(["Field", "Value"])
+    profile.append(["Core strengths", "Python"])
     jobs = workbook.create_sheet("Jobs")
     header = [*sorted(MAPPED), "Application Priority"]
     jobs.append(header)
