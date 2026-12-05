@@ -81,7 +81,9 @@ def to_datetime(value: object) -> datetime | None:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def pay_range(low: object, high: object, currency: str | None, note: str | None = "") -> str:
+def pay_range(
+    low: float | str | None, high: float | str | None, currency: str | None, note: str | None = ""
+) -> str:
     """Such as "EUR 50,000 - 60,000 (annual)". Services use null or 0 for unknown pay."""
     amounts = [f"{float(a):,.2f}".removesuffix(".00") for a in (low, high) if a and float(a)]
     if not amounts:

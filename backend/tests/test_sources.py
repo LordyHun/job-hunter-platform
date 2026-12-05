@@ -130,6 +130,7 @@ def test_reads_boards(web, kind):
     [role] = read_board(kind, "bakery", "Bakery")
     assert (role.source, role.company, role.title) == ("Bakery careers", "Bakery", "Baker")
     assert (role.location, role.description) == ("Athens; Lisbon; Remote", "Knead dough")
+    assert role.published_at
     assert role.published_at.date() == NOON.date()
     assert role.published_at.tzinfo
     assert posting_from_url(role.url) == (kind, "bakery", role.board_id)

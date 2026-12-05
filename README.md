@@ -100,6 +100,12 @@ Lint the backend with ruff, whose rules are in `backend/pyproject.toml`:
 docker compose run --rm --build tests sh -c "ruff check . && ruff format --check ."
 ```
 
+Type-check the backend with mypy:
+
+```bash
+docker compose run --rm --build tests mypy
+```
+
 Lint the frontend and check its formatting with Biome:
 
 ```bash

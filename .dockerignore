@@ -6,6 +6,7 @@ old_stuff
 *.xlsx
 *.sql
 **/__pycache__
+**/.mypy_cache
 **/.venv
 **/node_modules
 **/dist

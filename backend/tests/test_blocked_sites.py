@@ -91,6 +91,7 @@ def test_the_ai_is_not_asked_to_open_blocked_links(db, user, schedule, monkeypat
     db.add(run)
     db.commit()
     worker.execute(db, run)
+    assert run.prompt_text
     assert "Never open pages on linkedin.com, lnkd.in or levels.fyi" in run.prompt_text
     assert "https://acme.test/1" in run.prompt_text
     assert LINKEDIN not in run.prompt_text

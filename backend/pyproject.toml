@@ -19,7 +19,14 @@ dependencies = [
 
 [dependency-groups]
 # httpx2 is what Starlette's test client wants. The app itself uses httpx.
-dev = ["httpx2>=2.18", "pytest>=9.2", "ruff>=0.17"]
+dev = [
+    "httpx2>=2.18",
+    "mypy>=2.4",
+    "pytest>=9.2",
+    "ruff>=0.17",
+    "types-croniter>=6.2",
+    "types-openpyxl>=3.1",
+]
 
 [tool.uv]
 package = false
@@ -39,6 +46,16 @@ ignore = ["B008"]
 [tool.ruff.lint.per-file-ignores]
 # pytest is built on plain asserts.
 "tests/**" = ["S101"]
+
+[tool.mypy]
+files = ["app", "tests", "migrations"]
+python_version = "3.15"
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unreachable = true
+warn_unused_ignores = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

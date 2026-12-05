@@ -3,10 +3,11 @@ from datetime import UTC, datetime
 import pytest
 
 from app.jobs import add_event, find_job, mark_posting, new_job, record_check
+from app.models import Job
 from app.sources.posting_check import UnsafeUrl, fetch_public_page
 
 
-def make_job(db, user, company="Acme", title="Engineer", url="https://acme.test/jobs/12345"):
+def make_job(db, user, company="Acme", title="Engineer", url="https://acme.test/jobs/12345") -> Job:
     job = new_job(user.id, company, title, url, source="test", details={})
     db.add(job)
     db.commit()

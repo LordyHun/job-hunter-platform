@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -153,11 +154,11 @@ def _jobs_to_recheck(db: Session, run: Run) -> list[Job]:
 
 
 def _new_postings(
-    db: Session, user_id: int, keywords: list[str], companies: list[Company], since: datetime
+    db: Session, user_id: int, keywords: list[str], companies: Sequence[Company], since: datetime
 ) -> list[Posting]:
     postings = []
     for company in companies:
-        if company.board_kind and not company.excluded:
+        if company.board_kind and company.board_slug and not company.excluded:
             # A board that is down or gone is skipped; the others still count.
             with suppress(httpx.HTTPError, KeyError, ValueError):
                 postings += read_board(company.board_kind, company.board_slug, company.name)

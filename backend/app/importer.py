@@ -88,7 +88,7 @@ def import_tracker(db: Session, user: User, path: Path) -> Iterable[str]:
         yield "Profile imported"
 
     header, *cells = workbook["Jobs"].iter_rows(values_only=True)
-    rows = [dict(zip(header, row, strict=False)) for row in cells if any(row)]
+    rows: list[dict] = [dict(zip(header, row, strict=False)) for row in cells if any(row)]
     groups: list[list[dict]] = []
     for row in rows:
         if not row["Company"] or not row["Title"]:
