@@ -1,0 +1,137 @@
+import { notifications } from "@mantine/notifications";
+import { MutationCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+
+export type Account = { username: string; timezone: string; profile: string };
+
+export type Job = {
+  id: number;
+  company: string;
+  title: string;
+  url: string | null;
+  source: string;
+  source_url: string | null;
+  remote_rules: string | null;
+  compensation: string | null;
+  fit_score: number | null;
+  posting_status: "open" | "unverified" | "removed";
+  failed_checks: number;
+  removed_by_user: boolean;
+  application_status: string;
+  follow_up_on: string | null;
+  created_at: string;
+  company_excluded: boolean;
+};
+
+export type JobEvent = {
+  id: number;
+  type: string;
+  actor: string;
+  occurred_at: string;
+  note: string | null;
+};
+
+export type JobDetail = Job & {
+  contract_type: string | null;
+  posted_on: string | null;
+  fit_rationale: string | null;
+  last_checked_at: string | null;
+  details: Record<string, string>;
+  notes: string;
+  events: JobEvent[];
+};
+
+export type Prompt = { id: number; name: string; body: string; feed_keywords: string };
+
+export type Schedule = {
+  id: number;
+  prompt_id: number;
+  provider: "claude" | "codex";
+  model: string | null;
+  cron: string;
+  enabled: boolean;
+  next_run_at: string | null;
+};
+
+export type PlanUsage = {
+  used_percent: number;
+  window_minutes: number | null;
+  resets_at: string | null;
+};
+
+export type Run = {
+  id: number;
+  prompt_id: number | null;
+  provider: string;
+  trigger: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  summary: string | null;
+  error: string | null;
+  jobs_new: number;
+  jobs_updated: number;
+  jobs_removed: number;
+  usage_before: PlanUsage | null;
+  usage_after: PlanUsage | null;
+};
+
+export type RunDetail = Run & { prompt_text: string | null; raw_output: string | null };
+
+export type Company = {
+  id: number;
+  name: string;
+  board_kind: string | null;
+  board_slug: string | null;
+  excluded: boolean;
+  excluded_reason: string | null;
+};
+
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (response.status === 204) return undefined as T;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = data?.detail ?? "Something went wrong";
+    // Invalid input comes back as a list, with messages like "Value error, Use five cron fields".
+    throw new Error(
+      typeof detail === "string"
+        ? detail
+        : detail.map((d: { msg: string }) => d.msg.replace("Value error, ", "")).join(". "),
+    );
+  }
+  return data;
+}
+
+// Any successful change refreshes the page's data, and any failed one shows its message.
+export const queryClient: QueryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+  mutationCache: new MutationCache({
+    onSuccess: () => queryClient.invalidateQueries(),
+    onError: (error) => notifications.show({ color: "red", message: error.message }),
+  }),
+});
+
+export function useApi<T>(path: string, refreshEvery?: (data: T | undefined) => number | false) {
+  return useQuery({
+    queryKey: [path],
+    queryFn: () => request<T>(path),
+    refetchInterval: (query) => refreshEvery?.(query.state.data as T | undefined) ?? false,
+  });
+}
+
+export const isActive = (run: Run) => run.status === "queued" || run.status === "running";
+
+export const useRuns = () =>
+  useApi<Run[]>("/runs", (runs) => (runs?.some(isActive) ? 5000 : false));
+
+export function useSend<T = unknown>() {
+  return useMutation({
+    mutationFn: ({ path, method = "POST", body }: { path: string; method?: string; body?: unknown }) =>
+      request<T>(path, method, body),
+  });
+}

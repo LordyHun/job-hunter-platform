@@ -1,0 +1,94 @@
+"""Decides when two links lead to the same job posting."""
+
+import re
+from itertools import pairwise
+from urllib.parse import parse_qsl, unquote, urlencode
+
+from app.sources import web_link
+from app.sources.career_boards import board_from_url, posting_from_url
+
+# A page that lists or describes jobs, such as /jobs, /open-positions or /job-details.aspx
+JOB_PAGE = re.compile(
+    r"[a-z._-]*(?:career|job|opening|opportunit|position|posting|requisition|role|vacanc)[a-z._-]*"
+    r"|o"
+)
+# One person's job: /careers/data-engineer is a posting, but /careers/engineering is not.
+JOB_TITLE = re.compile(
+    r"(?:accountant|administrator|advis[eo]r|advocate|agent|analyst|architect|assistant|associate"
+    r"|consultant|coordinator|designer|developer|director|editor|engineer|executive|expert|head-of"
+    r"|intern|lead|manager|marketer|officer|owner|producer|programmer|recruiter|representative"
+    r"|researcher|scientist|specialist|strategist|technician|tester|trainer|writer)(?![a-z])"
+)
+# Pages that mention a job title without being its posting
+ABOUT_JOBS = re.compile(
+    r"\b(?:become|day|how|interview|jobs|meet|our|positions|roles|stories|what|why|your)\b"
+    r"|\b(?:program|programme|team)$"
+)
+# What follows one of these is the id of a group of jobs.
+GROUPS = {
+    "all", "board", "blog", "categories", "category", "companies", "company", "department",
+    "departments", "events", "jobboard", "location", "locations", "news", "office", "offices",
+    "page", "people", "search", "site", "sites", "stories", "team", "teams",
+}  # fmt: skip
+SIGN_UP = {"authwall", "login", "register", "sign-in", "sign-up", "signin", "signup"}
+# Removed first, so that /careers/graduates-2026 doesn't seem to have an id.
+YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?:-\d\d)*(?!\d)")
+POSTING_ID = re.compile(r"^\d{3}$|(?:\d[a-z]*){4}")
+# Query parameters that name one posting, such as jobId, gh_jid and career_job_req_id
+ID_NAMES = re.compile(
+    r".*(?:job|opening|opportunity|position|posting|req|requisition|vacancy)[_-]?id"
+    r"|(?:.*_)?jid|jk|jl|job|req|vacancy"
+)
+
+
+def link_key(url: str | None) -> str | None:
+    """The same for every link to one posting. None if the link may lead to several."""
+    if not (link := web_link(url)):
+        return None
+    if board_from_url(url):
+        posting = posting_from_url(url)
+        return "/".join(posting).lower() if posting else None
+
+    host = link.hostname.removeprefix("www.")
+    path = [part for part in unquote(link.path).lower().split("/") if part]
+    while path and path[-1] in ("application", "apply", "job"):
+        path.pop()
+    if SIGN_UP & set(path):
+        return None
+    page = "/".join([host, *path])
+    if _has_posting_id(host, path) or _ends_in_job_title(host, path):
+        return page
+    job_page = any(JOB_PAGE.fullmatch(part) for part in path) and path[-1] not in GROUPS
+    query = parse_qsl(link.query.lower())
+    ids = [
+        (name, value)
+        for name, value in query
+        if (ID_NAMES.fullmatch(name) or (name == "id" and job_page)) and re.search(r"\d", value)
+    ]
+    if not ids:
+        return None
+    # Some sites host many companies, each with its own posting 1234.
+    company = [(name, value) for name, value in query if name == "company"]
+    return f"{page}?{urlencode(sorted(ids + company))}"
+
+
+def _has_posting_id(host: str, path: list[str]) -> bool:
+    """Whether an id follows the last job page, as in /jobs/view/12345."""
+    pages = [i for i, part in enumerate(path) if JOB_PAGE.fullmatch(part)]
+    if not pages and "jobs" not in host:
+        return False
+    return any(
+        POSTING_ID.search(YEAR.sub("", part)) and before not in GROUPS and "jobs" not in part
+        for before, part in pairwise(path[pages[-1] if pages else 0 :])
+    )
+
+
+def _ends_in_job_title(host: str, path: list[str]) -> bool:
+    """Whether a careers site's link ends like /careers/senior-engineer."""
+    *pages, last = path or [""]
+    return (
+        ("career" in host or "jobs" in host or any(JOB_PAGE.fullmatch(page) for page in pages))
+        and not GROUPS.intersection(pages[-1:])
+        and JOB_TITLE.search(last) is not None
+        and not ABOUT_JOBS.search(last)
+    )

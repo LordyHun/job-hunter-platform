@@ -1,0 +1,25 @@
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
+from croniter import croniter
+
+from app.models import Run, Schedule, now
+
+ACTIVE = ("queued", "running")
+POSTING_CHECK = "posting check"  # the provider of runs that only check postings, without AI
+
+
+def next_run(cron: str, timezone: str, after: datetime | None = None) -> datetime:
+    local = (after or now()).astimezone(ZoneInfo(timezone))
+    return croniter(cron, local).get_next(datetime).astimezone(UTC)
+
+
+def new_run(schedule: Schedule, trigger: str) -> Run:
+    return Run(
+        user_id=schedule.user_id,
+        schedule_id=schedule.id,
+        prompt_id=schedule.prompt_id,
+        provider=schedule.provider,
+        model=schedule.model,
+        trigger=trigger,
+    )

@@ -1,0 +1,20 @@
+# Personal data: this repository is public
+/old_stuff/
+/private/
+*.xlsx
+*.sql
+.env
+
+# Editors and OS
+.idea/
+.DS_Store
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+node_modules/
+dist/

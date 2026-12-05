@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Compose requires these. Throwaway values: the database is gone when the job ends.
+  POSTGRES_PASSWORD: ci-only
+  SECRET_KEY: ci-only
+
+jobs:
+  test:
+    name: Lint and test
+    # arm64, like the Raspberry Pi 5.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Lint
+        run: docker compose run --rm --build tests sh -c "ruff check . && ruff format --check ."
+
+      - name: Test
+        run: docker compose run --rm tests
+
+  start:
+    name: Build and start the app
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Building the api image also type-checks and builds the frontend.
+      - name: Build and start
+        run: docker compose up -d --build --wait
+
+      - name: Check the worker is ready
+        run: timeout 60 sh -c 'until docker compose logs worker 2>&1 | grep -q "worker Ready"; do sleep 2; done'
+
+      - name: Check the AI tools run
+        run: docker compose exec -T worker sh -c "claude --version && codex --version"
+
+      - name: Logs
+        if: failure()
+        run: docker compose logs

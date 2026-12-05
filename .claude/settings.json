@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/work_log_check.py\"",
+            "timeout": 30,
+            "statusMessage": "Checking the work log"
+          }
+        ]
+      }
+    ]
+  }
+}

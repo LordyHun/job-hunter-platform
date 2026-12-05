@@ -1,0 +1,113 @@
+# Job hunter
+
+A self-hosted job scout for a Raspberry Pi 5. It searches for roles on a schedule using your own
+Claude and ChatGPT subscriptions, reads public job feeds and company career boards, checks daily
+whether saved postings are still open, and keeps a timeline for every job.
+
+| Container | What it does |
+|---|---|
+| `db` | Postgres |
+| `api` | FastAPI, plus the React app |
+| `worker` | Runs the scouts and posting checks. Only this one sees your AI logins |
+
+More in the docs:
+
+- [How the app works](docs/how-it-works.md): finding jobs, scout runs, posting checks, the timeline
+  and duplicates.
+- [Architecture and data formats](docs/architecture.md): containers, the worker, the database, the
+  AI's answer format and the HTTP API.
+
+## Set up
+
+You need Docker and Tailscale on the Pi.
+
+1. Create your settings file and fill in the first two values:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Check that the AI tools run on the Pi. Both should print a version:
+
+   ```bash
+   docker compose run --rm --build --no-deps worker sh -c "claude --version && codex --version"
+   ```
+
+   If one crashes with a message about page size, add `kernel=kernel8.img` to
+   `/boot/firmware/config.txt` and reboot.
+
+3. Start everything:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. Create your login. It asks for a password:
+
+   ```bash
+   docker compose exec api python -m app.cli create-user YOUR_NAME --timezone Europe/Athens
+   ```
+
+5. Make it reachable from your Tailscale devices. This prints the address:
+
+   ```bash
+   sudo tailscale serve --bg 8000
+   ```
+
+## Log in to the AI tools
+
+You only need the ones you plan to use.
+
+**Claude:** run `claude setup-token` on any computer, paste the result into `.env` as
+`CLAUDE_CODE_OAUTH_TOKEN`, then run `docker compose up -d`. The token lasts a year.
+
+**ChatGPT:** turn on device code login in ChatGPT's security settings, then run this while no scout
+is running:
+
+```bash
+docker compose exec worker codex login -c 'cli_auth_credentials_store="file"' --device-auth
+```
+
+Scouts count towards your normal plan limits. For ChatGPT, the Runs page shows how much of the limit
+was used before and after each run. Both logins are for your own searches only, so the app
+allows one user until it supports API keys.
+
+## Import an old tracker
+
+Put the `.xlsx` tracker and `.md` prompt in `old_stuff/`, which git ignores. Running it twice is safe.
+
+```bash
+docker compose run --rm -v "$PWD/old_stuff:/import:ro" api python -m app.cli import /import --feed-keywords python
+```
+
+## Back up
+
+```bash
+docker compose exec -T db pg_dump -U jobhunter jobhunter > backup.sql
+```
+
+## Develop
+
+Run the tests, which use their own empty database:
+
+```bash
+docker compose run --rm --build tests
+```
+
+On pushes to `main` and on pull requests, [GitHub Actions](.github/workflows/ci.yml) runs the lint
+and the tests, builds the images and checks that the app starts. It runs on arm64, like the Pi, and
+needs no secrets.
+
+For live frontend changes, run `npm install` and `npm run dev` in `frontend/` while the containers
+are up. After changing `backend/app/models.py`, create a migration:
+
+```bash
+docker compose run --rm --build -v "$PWD/backend:/app" tests alembic revision --autogenerate -m "what changed"
+```
+
+## Credits
+
+[remote-ledger](https://github.com/dark-matter08/remote-ledger) was one of the inspirations for this
+project, and one of the things I checked out before starting work on it.
+
+This project is licensed under the GPL-3.0.

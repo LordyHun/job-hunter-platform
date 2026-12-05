@@ -1,0 +1,62 @@
+name: job-hunter
+
+services:
+  db:
+    image: postgres:19-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jobhunter
+      POSTGRES_DB: jobhunter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      # Each major version keeps its data in its own folder here. A new major version can't
+      # read the old one's data, so dump it first and restore it afterwards.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U jobhunter -d jobhunter
+      interval: 5s
+      retries: 20
+
+  api:
+    build: { context: ., target: api }
+    restart: unless-stopped
+    environment: &app-env
+      DATABASE_URL: postgresql+psycopg://jobhunter:${POSTGRES_PASSWORD}@db:5432/jobhunter
+      SECRET_KEY: ${SECRET_KEY:?set it in .env}
+    ports:
+      # This machine only. `tailscale serve` makes it reachable from your tailnet.
+      - "127.0.0.1:${PORT:-8000}:8000"
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health')"
+      interval: 10s
+      retries: 12
+
+  worker:
+    build: { context: ., target: worker }
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *app-env
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+    volumes:
+      - codex:/home/app/.codex
+    # Public DNS only, so a malicious web page can't point the scout at devices on your
+    # home network or tailnet by name.
+    dns: [1.1.1.1, 9.9.9.9]
+    depends_on:
+      api: { condition: service_healthy }
+
+  # docker compose run --rm tests
+  tests:
+    build: { context: ., target: tests }
+    profiles: [tests]
+    environment:
+      <<: *app-env
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  codex:

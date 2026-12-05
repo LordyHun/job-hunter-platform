@@ -1,0 +1,687 @@
+# Architecture and data formats
+
+How the app is built: the containers, the code, the worker, the database and every data format that
+crosses a boundary. For what the app does from a user's point of view, see
+[how-it-works.md](how-it-works.md).
+
+## Overview
+
+```mermaid
+flowchart LR
+    browser["Browser on a<br/>tailnet device"] -- HTTPS --> ts["tailscale serve<br/>on the Pi"]
+    ts -- "HTTP to 127.0.0.1:8000" --> api
+    subgraph compose["docker compose project job-hunter"]
+        api["api<br/>FastAPI and the built React app"]
+        worker["worker<br/>schedules, posting checks,<br/>claude and codex CLIs"]
+        db[("db<br/>Postgres 19")]
+    end
+    api --> db
+    worker --> db
+    worker -- "feeds, career boards,<br/>posting pages" --> web(("Public web"))
+    worker -- "AI runs" --> providers["Anthropic and OpenAI"]
+    db -.- dbvolume[["volume pgdata"]]
+    worker -.- codexvolume[["volume codex<br/>ChatGPT login"]]
+```
+
+- **The api and the worker never talk to each other.** The `runs` table is the queue between them:
+  the api inserts rows, the worker picks them up.
+- **Only the worker has AI logins.** The Claude token is in its environment and the ChatGPT login is
+  in its `codex` volume. The api container has neither.
+- **Both run the same Python code** from one image base, with different start commands.
+
+## Containers
+
+| Service | Image target | Starts with | Notes |
+|---|---|---|---|
+| `db` | `postgres:19-trixie` | Postgres | Not published outside compose. Data in volume `pgdata`; a new major version needs a dump and restore |
+| `api` | `api` | `alembic upgrade head`, then uvicorn on port 8000 | Published on `127.0.0.1:${PORT:-8000}` only. Healthy once `/api/health` answers |
+| `worker` | `worker` | `python -m app.scout.worker` | Starts after the api is healthy, so migrations have run. Uses public DNS (1.1.1.1, 9.9.9.9) and `init: true`, so stray child processes are reaped |
+| `tests` | `tests` | `pytest` | Only with `--profile tests` or `docker compose run tests` |
+
+The Dockerfile stages:
+
+```mermaid
+flowchart LR
+    frontend["frontend<br/>node 26, npm ci,<br/>vite build"] --> api
+    aitools["ai-tools<br/>claude-code and codex,<br/>pinned versions"] --> worker
+    base["base<br/>python 3.15, uv sync,<br/>backend code"] --> api["api<br/>adds /app/static"]
+    base --> worker["worker<br/>adds node and the CLIs"]
+    base --> tests["tests<br/>adds dev packages"]
+```
+
+The CLI versions are pinned in the Dockerfile. Check the flags in `backend/app/scout/runners/`
+before changing them.
+
+### Settings
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `SECRET_KEY` | api | Signs the session cookie |
+| `POSTGRES_PASSWORD` | all | Database password, also part of `DATABASE_URL` |
+| `DATABASE_URL` | api, worker, tests | Set by compose from `POSTGRES_PASSWORD` |
+| `CLAUDE_CODE_OAUTH_TOKEN` | worker | Claude subscription login from `claude setup-token` |
+| `CODEX_HOME` | worker | Set in the image to `/home/app/.codex`, the `codex` volume |
+| `PORT` | compose | Host port of the api, 8000 by default |
+
+## Code layout
+
+```text
+backend/
+  app/
+    main.py              FastAPI app, session cookie, serves the React build
+    config.py            settings from the environment
+    db.py                SQLAlchemy engine and sessions
+    models.py            the tables
+    auth.py              login check and per-user ownership check
+    jobs.py              finding jobs, timeline events, posting status rules
+    identity.py          company and title keys
+    links.py             link keys
+    importer.py          old tracker import
+    cli.py               create-user and import commands
+    api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies
+    scout/
+      worker.py          the worker loop and run execution
+      schedule.py        cron timing and new runs
+      prompt_builder.py  the prompt and its data sections
+      results.py         the answer schema and how answers are saved
+      runners/           the claude and codex command lines
+    sources/
+      __init__.py        Posting type, HTML to text, HTTP helpers
+      feeds.py           job feeds
+      career_boards.py   Ashby, Greenhouse, Lever and Workable
+      posting_check.py   checks without AI
+      closed_notice.py   "this job is closed" text
+  migrations/            Alembic
+  tests/
+frontend/src/
+  main.tsx, App.tsx      providers, layout and routes
+  api.ts                 types and data fetching
+  labels.ts              display names and date formats
+  RunScout.tsx           the run buttons on the Jobs page
+  pages/                 one file per page
+```
+
+## The worker
+
+One worker process runs at a time. It holds a Postgres advisory lock on a dedicated connection, so a
+second worker waits instead of running the same jobs twice.
+
+```mermaid
+flowchart TD
+    start(["Start"]) --> lock{"Advisory lock<br/>8317001 free?"}
+    lock -- "no" --> sleep30["Wait 30 seconds"] --> lock
+    lock -- "yes" --> interrupted["Mark runs still 'running'<br/>from before a restart as failed"]
+    interrupted --> alive["Check the lock connection<br/>is still alive"]
+    alive --> due["Queue a run for each due schedule<br/>and move its next_run_at"]
+    due --> daily["Queue a posting check for each user<br/>not checked in 24 hours"]
+    daily --> pick{"A queued run?"}
+    pick -- "yes, the oldest" --> execute["Execute it"] --> sleep15
+    pick -- "no" --> sleep15["Wait 15 seconds"] --> alive
+```
+
+If the lock connection dies, the check fails, the process exits and Docker restarts it. An error
+inside one loop is logged and the loop carries on.
+
+### Executing a run
+
+```mermaid
+flowchart TD
+    begin["status running, started_at set"] --> check["Posting check of every job<br/>check_postings"]
+    check --> kind{"provider"}
+    kind -- "posting check" --> summary["Summary of the outcomes,<br/>for example Still open: 40. Removed: 2."]
+    kind -- "claude or codex" --> prompt["build_prompt"]
+    prompt --> before["usage_before, ChatGPT only"]
+    before --> ai["Run the CLI, store raw_output"]
+    ai --> save["save_results"]
+    summary --> ok["status succeeded"]
+    save --> ok
+    check & prompt & ai & save -. "any error" .-> failed["roll back, status failed,<br/>error text kept"]
+    ok --> after["usage_after, finished_at"]
+    failed --> after
+```
+
+The posting check commits after each job, so its results survive even if the AI step fails later.
+
+### Run states
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: schedule due, Run now, Check postings, or the daily check
+    queued --> running: the worker picks it up
+    running --> succeeded
+    running --> failed: an error, the 45 minute limit, or a restart
+```
+
+Queueing rules:
+
+- A partial unique index allows one queued or running run per schedule. Run now on a busy schedule
+  gets a 409.
+- A prompt run by hand gets a 409 if the same prompt is already queued or running.
+- A manual posting check gets a 409 if any run of the user's is queued or running, because that run
+  checks postings too.
+- `users.last_posting_check_at` is set when a daily check is queued, not only when it finishes, so
+  a check that keeps failing isn't queued again every 15 seconds. Every posting check, including
+  the one inside a scout run, sets it again when it finishes.
+- After downtime, a due schedule gets one run, and its `next_run_at` moves to the next future time.
+
+## Database
+
+All timestamps are `timestamptz` in UTC. `posted_on` and `follow_up_on` are plain dates. Value sets
+are stored as plain text, not Postgres enums. Defaults are set by the app, except for
+`runs.jobs_removed` and `jobs.removed_by_user`, which were added later and also have database
+defaults so that existing rows got a value.
+
+```mermaid
+erDiagram
+    users ||--o{ prompts : owns
+    users ||--o{ schedules : owns
+    users ||--o{ runs : owns
+    users ||--o{ companies : owns
+    users ||--o{ jobs : owns
+    prompts ||--o{ schedules : "run by"
+    prompts |o--o{ runs : "used by"
+    schedules |o--o{ runs : "started"
+    jobs ||--o{ job_events : "timeline"
+
+    users {
+        int id PK
+        text username UK
+        text password_hash
+        text timezone "IANA name"
+        text profile "added to every prompt"
+        timestamptz last_posting_check_at
+    }
+    prompts {
+        int id PK
+        int user_id FK
+        text name
+        text body
+        text feed_keywords "comma-separated"
+    }
+    schedules {
+        int id PK
+        int user_id FK
+        int prompt_id FK
+        text provider "claude or codex"
+        text model "null for the default"
+        text cron "in the user's timezone"
+        bool enabled
+        timestamptz next_run_at
+    }
+    runs {
+        int id PK
+        int user_id FK
+        int schedule_id FK "null if run by hand"
+        int prompt_id FK "null for posting checks"
+        text provider
+        text model
+        text trigger
+        text status
+        timestamptz created_at
+        timestamptz started_at
+        timestamptz finished_at
+        text prompt_text
+        text raw_output
+        text summary
+        text error
+        int jobs_new
+        int jobs_updated
+        int jobs_removed
+        jsonb usage_before
+        jsonb usage_after
+    }
+    companies {
+        int id PK
+        int user_id FK
+        text name
+        text name_key
+        text board_kind
+        text board_slug
+        bool excluded
+        text excluded_reason
+    }
+    jobs {
+        int id PK
+        int user_id FK
+        text company
+        text company_key
+        text title
+        text title_key
+        text url
+        text link_key
+        text source
+        text source_url
+        text remote_rules
+        text compensation
+        text contract_type
+        date posted_on
+        int fit_score "0 to 100"
+        text fit_rationale
+        text posting_status
+        int failed_checks
+        bool removed_by_user
+        timestamptz last_checked_at
+        jsonb details
+        text application_status
+        date follow_up_on
+        text notes
+        timestamptz created_at
+    }
+    job_events {
+        int id PK
+        int job_id FK
+        text type
+        text actor
+        timestamptz occurred_at
+        text note
+    }
+```
+
+### Constraints and deletes
+
+| Rule | Effect |
+|---|---|
+| `jobs` unique on `(user_id, company_key, title_key)` | One job per company and title for each user |
+| `companies` unique on `(user_id, name_key)` | Saving a company with a known name updates it |
+| `runs` partial unique index on `schedule_id` where status is queued or running | One active run per schedule |
+| `job_events.job_id` index | Fast timelines |
+| `user_id` foreign keys | `ON DELETE CASCADE`: deleting a user deletes everything of theirs |
+| `schedules.prompt_id` | `ON DELETE CASCADE`: deleting a prompt deletes its schedules |
+| `runs.schedule_id`, `runs.prompt_id` | `ON DELETE SET NULL`: run history is kept |
+| `job_events.job_id` | `ON DELETE CASCADE` |
+
+### Who writes which job columns
+
+| Columns | Written by |
+|---|---|
+| `company`, `title`, `url`, `source`, `source_url`, `remote_rules`, `compensation`, `contract_type`, `posted_on`, `fit_score`, `fit_rationale`, `details` | the scout, Add job and the import |
+| `posting_status`, `failed_checks`, `last_checked_at` | posting checks, the scout, the import and the posting buttons |
+| `removed_by_user` | the posting buttons only |
+| `application_status` | never directly: it is recalculated from the timeline whenever an event is added or deleted |
+| `follow_up_on`, `notes` | you, or the import for a job it creates |
+
+The `*_key` columns are derived from `company`, `title` and `url` when a job is created or its link
+changes (see [Matching](#matching)).
+
+### Value sets
+
+| Column | Values |
+|---|---|
+| `jobs.posting_status` | `open`, `unverified`, `removed` |
+| `jobs.application_status` | `new`, `interested`, `applied`, `screening`, `interviewing`, `offer`, `rejected`, `ghosted`, `withdrawn`, `not_proceeding` |
+| `jobs.source` | `Added by you`, `Old tracker`, a feed name such as `Remotive`, `<company> careers` for a career board, or `claude` / `codex` when the AI found the job itself |
+| `job_events.type` | `found`, `note`, `posting_removed`, `posting_reopened`, or any application status |
+| `job_events.actor` | `you`, `scout`, `posting check`, `import` |
+| `runs.provider` | `claude`, `codex`, `posting check` |
+| `runs.trigger` | `schedule`, `manual` |
+| `runs.status` | `queued`, `running`, `succeeded`, `failed` |
+| `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `workable`, or null for an excluded company without a board |
+
+"Not found once" and "removed by you" are only labels in the frontend. The first means
+`failed_checks > 0` on a job that isn't removed, the second means `removed_by_user`.
+
+### Migrations
+
+Alembic migrations live in `backend/migrations/versions/`, and the api applies them on every start.
+
+| Revision | File | Change |
+|---|---|---|
+| `1b5539d75c68` | `20261204_initial.py` | All tables |
+| `7c0e4b9a2f13` | `20261204_plan_usage.py` | `runs.usage_before`, `runs.usage_after` |
+| `e15d3a86c7b2` | `20261204_removed_jobs.py` | `runs.jobs_removed` |
+| `3b9d51f0c8a4` | `20261205_removed_by_user.py` | `jobs.removed_by_user` |
+
+The README shows how to generate a new one after changing `models.py`.
+
+## Data formats
+
+### `jobs.details`
+
+A flat JSON object of strings, shown as extra facts on the job page. New keys are merged in, never
+replacing the whole object.
+
+| Key | Written by |
+|---|---|
+| `Evidence` | the scout: what it verified, and on which pages |
+| any other key | the import: tracker columns without a column of their own, by their header |
+
+```json
+{ "Evidence": "Opened the Greenhouse posting: remote within the EU, salary published" }
+```
+
+### `runs.usage_before` and `runs.usage_after`
+
+How much of the ChatGPT plan's longest limit was used. Null for Claude, for posting checks, and when
+the limit couldn't be read.
+
+```json
+{ "used_percent": 12, "window_minutes": 10080, "resets_at": "2026-12-12T09:00:00+00:00" }
+```
+
+| Field | Meaning |
+|---|---|
+| `used_percent` | Share of the limit used, 0 to 100 |
+| `window_minutes` | Length of the limit's period. 10080 is a week, 43200 a month |
+| `resets_at` | When the limit resets, ISO 8601 in UTC, or null |
+
+### The prompt (`runs.prompt_text`)
+
+`build_prompt` fills one template. The first parts are prose and the last four are data sections in
+XML-style tags:
+
+```text
+<your prompt>
+
+# About the candidate
+<your profile>
+
+# How to work and what to return
+Today is <date> (<timezone>). Search the web for roles posted since <date> ...
+- rules for the answer
+
+<excluded_companies>   one JSON string per line: a company name
+<known_jobs>           one JSON string per line: "Company: Title", newest first, at most 150
+<jobs_to_recheck>      one JSON object per line, at most 10
+<new_postings>         one JSON object per line, at most 60
+```
+
+Every line in the data sections is one JSON value, and every `<` in it is written as `\u003c`. So
+text from the web can't close its section, and a line break can't make one entry look like several.
+Lines look like this:
+
+```json
+"Acme"
+"Acme: Senior Engineer"
+{"job_id": 42, "title": "Senior Engineer", "url": "https://boards.greenhouse.io/acme/jobs/1234567"}
+{"number": 1, "company": "Acme", "title": "Senior Engineer", "url": "https://jobs.lever.co/acme/...", "location": "Remote; Berlin", "pay": "EUR 70,000 - 85,000 (annual)", "description": "first 500 characters"}
+```
+
+| Limit | Value |
+|---|---|
+| `MAX_KNOWN_JOBS` | 150 |
+| `MAX_RECHECKS` | 10 |
+| `MAX_POSTINGS` | 60 |
+| Feed keywords used for feed searches | the first 3 |
+| Search window start | two days before the prompt's last successful run, or 7 days ago |
+
+### The AI's answer (`runs.raw_output`)
+
+Both CLIs are given the same JSON Schema, generated from the Pydantic models in
+`backend/app/scout/results.py`. It follows OpenAI's strict structured-output rules: every field is
+required, unknown facts are `null` rather than missing, and extra fields are rejected. Fields are
+ordered so the model writes its evidence before its score.
+
+```json
+{
+  "summary": "Searched remote backend roles since 2026-12-01 and judged 14 new postings.",
+  "jobs": [
+    {
+      "company": "Acme",
+      "title": "Senior Backend Engineer",
+      "url": "https://boards.greenhouse.io/acme/jobs/1234567",
+      "listed_posting": 3,
+      "remote_rules": "Remote within the EU",
+      "compensation": null,
+      "contract_type": "Permanent",
+      "posted_on": "2026-12-02",
+      "evidence": "Opened the Greenhouse posting. It is open and lists EU countries.",
+      "fit_rationale": "The stack matches the profile.",
+      "fit_score": 82
+    }
+  ],
+  "rechecks": [
+    { "job_id": 42, "evidence": "The page says the role has been filled.", "status": "removed" }
+  ]
+}
+```
+
+| Field | Rules when saved |
+|---|---|
+| `jobs[].url` | Must be http or https. Checked once more without AI, and skipped if gone |
+| `jobs[].listed_posting` | The posting's `number` in `new_postings`. Gives the job that feed's name and link as its source |
+| `jobs[].posted_on` | `YYYY-MM-DD`. Anything else is ignored |
+| `jobs[].fit_score` | Clamped to 0 to 100 |
+| `jobs[].evidence` | Saved as `details.Evidence` |
+| `rechecks[].status` | `open`, `removed` or `unclear`. Only for job IDs that were in `jobs_to_recheck`, and each one counts once |
+
+Items are validated one at a time. Problems are collected in `runs.error` on a run that still
+succeeds, one line each, such as `Skipped Acme: excluded company`.
+
+For Claude, `raw_output` is the `structured_output` field of the CLI's JSON result. For Codex, it is
+the file written by `--output-last-message`.
+
+### Postings from feeds and boards
+
+Feed and board readers turn every source's own format into one internal type, `Posting` in
+`backend/app/sources/__init__.py`. It isn't stored; the useful parts become the `new_postings` lines.
+
+| Field | Meaning |
+|---|---|
+| `source` | Feed name, or `<company> careers` |
+| `company`, `title` | Plain text, HTML removed |
+| `url` | The feed's own page for feeds, the posting's page for boards |
+| `location` | Free text, `Remote` added when the board says so |
+| `salary` | Such as `EUR 50,000 - 60,000 (annual)`, or empty |
+| `description` | Plain text |
+| `board_id` | The posting's ID on its career board, used by posting checks |
+| `published_at` | UTC datetime, or null |
+
+### Reading ChatGPT's limits
+
+`codex app-server` speaks JSON-RPC, one JSON object per line on standard input and output. The
+worker sends three lines and waits for the answer to request 2:
+
+```json
+{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "cli", "version": "1"}}}
+{"method": "initialized"}
+{"id": 2, "method": "account/rateLimits/read"}
+```
+
+The answer's `result.rateLimits` has a `primary` and a `secondary` limit, each with `usedPercent`,
+`windowDurationMins` and `resetsAt` in Unix seconds. The one with the longer period becomes the
+`usage_*` object above. Input stays open until the answer arrives, because Codex stops without
+answering if it is closed. The whole call is killed after 30 seconds.
+
+## The AI runners
+
+Both runners pass the prompt on standard input, run in a new empty temporary folder that is also
+`HOME`. Their environment holds only `PATH`, `HOME` and their own login, plus a switch that turns
+off Claude's auto-update. The whole process group is killed when they finish or after 45 minutes.
+
+| | Claude | Codex |
+|---|---|---|
+| Login | `CLAUDE_CODE_OAUTH_TOKEN` | `auth.json` in `CODEX_HOME` |
+| Tools | `--tools WebSearch,WebFetch`, the same in `--allowedTools`, `--permission-mode dontAsk` | `--sandbox read-only`, live web search, and `--disable` for shell, apps, plugins, browser and computer use, image tools, hooks and multi-agent |
+| Isolation | `--strict-mcp-config`, `--setting-sources ""`, `--no-session-persistence`, auto-update off | `--ephemeral`, `--ignore-user-config`, `--skip-git-repo-check` |
+| Answer format | `--output-format json --json-schema <schema>` | `--output-schema <file> --output-last-message <file>` |
+| Model | `--model`, if the schedule names one | `--model`, if the schedule names one |
+
+Model names that start with `-` are refused by the API, so a model name can't become a flag.
+
+## Posting checks
+
+`check_postings` in `backend/app/sources/posting_check.py` checks every job of a user that has a
+link and isn't `removed_by_user`, including removed ones. Each career board is read once per round,
+however many jobs point at it.
+
+| Link | Result |
+|---|---|
+| A posting on a supported career board | `open` if the board's API lists its ID, `removed` if not, `unclear` if the board can't be read |
+| Any other page, status 404 or 410 | `removed` |
+| Any other status of 400 or more, a network error, or an unsafe address | `unclear` |
+| A page whose text says the job is closed | `removed` |
+| A posting link that redirects to a page that isn't a posting | `unclear` |
+| A page with less than 500 characters of text | `unclear`, it probably needs a browser |
+| Anything else | `open` |
+
+Fetching is limited to http and https, at most 6 redirects and 2 MB per page. Before every request,
+including each redirect, the host name is resolved and refused unless every address is public. That
+rules out private, loopback, link-local and Tailscale (100.64.0.0/10) addresses.
+
+### Recording a result
+
+`record_check` in `backend/app/jobs.py` applies every result, from checks and from the AI:
+
+| Result | Effect |
+|---|---|
+| any, on a job with `removed_by_user` | nothing |
+| `open` | `last_checked_at` set, `failed_checks` reset to 0, status `open`. A removed job also gets a `posting_reopened` event |
+| `removed` | `last_checked_at` set, `failed_checks` + 1. At 2 or more, status `removed` and a `posting_removed` event |
+| `unclear` from a check | nothing, so `last_checked_at` keeps its old value |
+| `unclear` from the scout | `last_checked_at` set, status `unverified` |
+
+`mark_posting` handles the buttons. Removing sets status `removed` and `removed_by_user`, and adds a
+`posting_removed` event by `you` with the optional note. Reopening clears both, resets
+`failed_checks` and adds `posting_reopened`.
+
+### Choosing jobs for the AI to recheck
+
+Up to 10 jobs that have a link, aren't removed, and were never checked, were last checked more than
+7 days ago, or failed once and weren't checked by this run's own posting check. Those that failed
+once come first, then the ones checked longest ago.
+
+## Matching
+
+`find_job` decides whether a job is already saved: same `company_key`, plus the same `link_key` or
+the same `title_key`. A link from another company never matches.
+
+| Key | Built by | Examples |
+|---|---|---|
+| `company_key` | `identity.company_key`: text in brackets removed, accents folded, lower case, trailing legal forms dropped, the remaining words joined | `Acme (Rockets) Ltd.`, `Ácme GmbH` and `ACME Inc` are all `acme` |
+| `title_key` | `identity.title_key`: accents folded, lower case, words of letters, digits, `+` and `#` | `Senior Engineer — Python/Go` is `senior engineer python go` |
+| `link_key` | `links.link_key`, below | |
+
+`link_key` is the same for every link to one posting, and null when a link might lead to several:
+
+| Link | `link_key` |
+|---|---|
+| `https://boards.greenhouse.io/acme/jobs/1234567` | `greenhouse/acme/1234567` |
+| `https://jobs.lever.co/acme/<uuid>/apply` | `lever/acme/<uuid>` |
+| `https://jobs.ashbyhq.com/acme` | null, the whole board |
+| `https://www.acme.com/careers/senior-backend-engineer` | `acme.com/careers/senior-backend-engineer` |
+| `https://acme.com/careers/engineering` | null, a team page |
+| `https://acme.com/jobs?gh_jid=4567&utm_source=x` | `acme.com/jobs?gh_jid=4567` |
+| `https://example.com/jobs/view/98765?ref=feed` | `example.com/jobs/view/98765` |
+
+For other sites, a link gets a key if its path has a posting ID after a job page (`/jobs/view/98765`),
+ends in a job title on a careers site (`/careers/senior-backend-engineer`), or has a query
+parameter that names a posting, such as `jobId` or `gh_jid`. Trailing `/apply` and `/application`
+are ignored, and sign-in pages never get a key.
+
+## HTTP API
+
+Everything is under `/api`. All routes except `login` and `health` need the session cookie, and a
+row that belongs to someone else answers 404. Errors are `{"detail": "message"}`, or FastAPI's list
+of validation errors with status 422. The interactive OpenAPI page is at `/api/docs`.
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `POST /login` | `{username, password}` | Account, and sets the session. 401 if wrong |
+| `POST /logout` | | 204 |
+| `GET /account` | | `{username, timezone, profile}` |
+| `PUT /account` | `{timezone, profile}` | Account. A new timezone moves every schedule's `next_run_at` |
+| `GET /jobs` | | JobSummary list, best fit first, then newest |
+| `POST /jobs` | `{company, title, url?}` | 201 JobDetail. 409 if already tracked |
+| `GET /jobs/{id}` | | JobDetail |
+| `PATCH /jobs/{id}` | `{follow_up_on, notes}` | JobDetail |
+| `PUT /jobs/{id}/posting` | `{status: "open" or "removed", note?}` | JobDetail |
+| `POST /jobs/{id}/events` | `{type, occurred_at?, note?}` | 201 JobDetail. `type` is an application status or `note` |
+| `DELETE /jobs/{id}/events/{event_id}` | | JobDetail. 409 for posting events |
+| `GET /prompts`, `POST /prompts` | `{name, body, feed_keywords}` | Prompt list, or 201 Prompt |
+| `PUT /prompts/{id}`, `DELETE /prompts/{id}` | | Prompt, or 204. Deleting also deletes its schedules |
+| `GET /schedules`, `POST /schedules` | `{prompt_id, provider, model?, cron, enabled}` | Schedule list, or 201 Schedule with `next_run_at` |
+| `PUT /schedules/{id}`, `DELETE /schedules/{id}` | | Schedule, or 204 |
+| `POST /schedules/{id}/run` | | 201 RunSummary. 409 if already active |
+| `GET /runs` | | The latest 100 RunSummary |
+| `POST /runs` | `{prompt_id, provider, model?}` | 201 RunSummary, a run without a schedule. 409 if the prompt is active |
+| `GET /runs/{id}` | | RunDetail, with `prompt_text` and `raw_output` |
+| `POST /posting-checks` | | 201 RunSummary. 409 if any run is active |
+| `GET /companies` | | Company list |
+| `POST /companies` | `{name, board_url?, excluded, excluded_reason?}` | Company. Adds or updates by name. A watched company needs a supported board link |
+| `DELETE /companies/{id}` | | 204 |
+| `GET /health` | | `"ok"` |
+
+`cron` must have five fields. `provider` is `claude` or `codex`.
+
+### Response shapes
+
+```json
+{
+  "id": 42,
+  "company": "Acme",
+  "title": "Senior Backend Engineer",
+  "url": "https://boards.greenhouse.io/acme/jobs/1234567",
+  "source": "Acme careers",
+  "source_url": null,
+  "remote_rules": "Remote within the EU",
+  "compensation": "EUR 70,000 - 85,000",
+  "fit_score": 82,
+  "posting_status": "open",
+  "failed_checks": 0,
+  "removed_by_user": false,
+  "application_status": "applied",
+  "follow_up_on": "2026-12-15",
+  "created_at": "2026-12-03T08:17:40Z",
+  "company_excluded": false,
+
+  "contract_type": "Permanent",
+  "posted_on": "2026-12-02",
+  "fit_rationale": "The stack matches the profile.",
+  "last_checked_at": "2026-12-05T08:17:02Z",
+  "details": { "Evidence": "Opened the Greenhouse posting." },
+  "notes": "Referral from a former colleague",
+  "events": [
+    { "id": 7, "type": "found", "actor": "scout", "occurred_at": "2026-12-03T08:17:40Z", "note": null },
+    { "id": 9, "type": "applied", "actor": "you", "occurred_at": "2026-12-04T10:00:00Z", "note": "Via their form" }
+  ]
+}
+```
+
+That is a JobDetail. A JobSummary has only the fields above the blank line. `company_excluded` is
+only filled in by `GET /jobs`, from the excluded companies. Events are oldest first.
+
+A RunSummary has `id`, `schedule_id`, `prompt_id`, `provider`, `model`, `trigger`, `status`, the
+three timestamps, `summary`, `error`, `jobs_new`, `jobs_updated`, `jobs_removed`, `usage_before`
+and `usage_after`. RunDetail adds `prompt_text` and `raw_output`. For a posting check,
+`jobs_updated` counts postings still open and `jobs_removed` counts postings removed by that check.
+
+## Frontend
+
+React with Vite, TypeScript, Mantine for components, TanStack Query for data and react-router for
+pages.
+
+- **Data:** `api.ts` has the types and one `request` helper. Query keys are API paths. Every
+  successful change refreshes all queries, and every failed one shows its `detail` as a red
+  notification. When `/api/account` fails, the app shows the login page.
+- **Live runs:** the run list is fetched every 5 seconds while a run is queued or running, and the
+  jobs list refreshes when it finishes.
+- **Sorting:** the chosen column and direction are kept in local storage under `jobs-sort`.
+- **Serving:** the build is copied into the api image as `/app/static`. Any path that isn't a file
+  and doesn't start with `api/` gets `index.html`, so links such as `/jobs/42` work on reload.
+- **Development:** `npm run dev` in `frontend/` serves the app with hot reload and forwards `/api` to
+  the api container on port 8000.
+
+## Authentication
+
+- Passwords are hashed with `pwdlib`'s recommended algorithm. Users are created with
+  `python -m app.cli create-user`, which allows only one user while scouts use personal AI logins.
+- The session is Starlette's signed cookie, holding only `user_id`. It is `Secure`, `HttpOnly` and
+  `SameSite=Strict`, and lasts 30 days. Browsers accept `Secure` cookies on `localhost`, so it also
+  works without HTTPS on the Pi itself.
+- Every query is filtered by the logged-in user's ID, so the data model already supports several
+  users.
+
+## Tests
+
+`docker compose run --rm --build tests` runs pytest against a fresh `jobhunter_test` database next
+to the real one, migrated with Alembic. Each test starts from empty tables. Nothing goes online: the
+AI runners, page checks and feeds are replaced with fakes.
+
+| File | Covers |
+|---|---|
+| `test_api.py` | Login, ownership between users, queueing rules, status and posting changes through the API |
+| `test_jobs.py` | Matching, the two-failure rule, timeline status, manual removal, refusing private addresses |
+| `test_scout.py` | Saving answers, protecting your fields, rechecks, reopening, schedules and clock changes, plan usage, the strict schema |
+| `test_identity.py`, `test_links.py` | Company, title and link keys |
+| `test_sources.py` | HTML to text, career board links and formats, feed failures and caching, closed notices |
+| `test_importer.py` | The tracker import |

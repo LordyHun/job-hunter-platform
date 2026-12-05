@@ -1,0 +1,36 @@
+[project]
+name = "job-hunter-platform"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = [
+    "alembic>=1.20",
+    "croniter>=7.0",
+    "fastapi>=0.165",
+    "httpx>=0.29",
+    "itsdangerous>=2.2",
+    "openpyxl>=3.1",
+    "psycopg[binary]>=3.3",
+    "pwdlib[argon2]>=0.4",
+    "pydantic-settings>=2.16",
+    "sqlalchemy>=2.1",
+    "tzdata>=2026.1",
+    "uvicorn>=0.55",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff>=0.17"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# FastAPI's Depends() is meant to be used in argument defaults.
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

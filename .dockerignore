@@ -1,0 +1,12 @@
+.git
+.idea
+**/.DS_Store
+.env
+old_stuff
+*.xlsx
+*.sql
+**/__pycache__
+**/.venv
+**/node_modules
+**/dist
+private

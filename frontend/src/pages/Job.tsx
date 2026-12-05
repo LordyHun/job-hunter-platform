@@ -1,0 +1,251 @@
+import {
+  Anchor,
+  Button,
+  Card,
+  CloseButton,
+  Grid,
+  Group,
+  Loader,
+  Popover,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Timeline,
+  Title,
+} from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { useParams } from "react-router";
+
+import { type JobDetail, type JobEvent, useApi, useSend } from "../api";
+import { EVENTS, formatDate, formatTime, statusOptions } from "../labels";
+import { Fit, Posting, StatusSelect } from "./Jobs";
+
+export function Job() {
+  const { id } = useParams();
+  const { data: job, error } = useApi<JobDetail>(`/jobs/${id}`);
+  if (error) return <Text>{error.message}</Text>;
+  if (!job) return <Loader />;
+
+  const facts = {
+    Pay: job.compensation,
+    Remote: job.remote_rules,
+    Contract: job.contract_type,
+    Posted: formatDate(job.posted_on),
+    "Last checked": formatTime(job.last_checked_at),
+    "Why it fits": job.fit_rationale,
+    ...job.details,
+  };
+
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <div>
+          <Title order={2}>{job.title}</Title>
+          <Group gap="xs">
+            <Text>{job.company}</Text>
+            <Fit score={job.fit_score} />
+            <Posting job={job} />
+          </Group>
+        </div>
+        <Group>
+          {job.url && (
+            <Button component="a" href={job.url} target="_blank" rel="noreferrer">
+              Open posting
+            </Button>
+          )}
+          <PostingSwitch job={job} />
+          <StatusSelect job={job} />
+        </Group>
+      </Group>
+
+      <Grid>
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <Stack>
+            <Notes key={job.id} job={job} />
+            <Card withBorder>
+              <Stack gap="sm">
+                {Object.entries(facts).map(
+                  ([label, value]) =>
+                    value && (
+                      <div key={label}>
+                        <Text size="sm" c="dimmed">
+                          {label}
+                        </Text>
+                        <Text style={{ overflowWrap: "anywhere" }}>{value}</Text>
+                      </div>
+                    ),
+                )}
+                <Text size="sm" c="dimmed">
+                  Source:{" "}
+                  {job.source_url ? (
+                    <Anchor href={job.source_url} target="_blank">
+                      {job.source}
+                    </Anchor>
+                  ) : (
+                    job.source
+                  )}
+                </Text>
+              </Stack>
+            </Card>
+          </Stack>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <Stack>
+            <AddEvent jobId={job.id} />
+            <Card withBorder>
+              <Timeline active={job.events.length} bulletSize={14}>
+                {job.events.toReversed().map((event) => (
+                  <Timeline.Item key={event.id} title={EVENTS[event.type] ?? event.type}>
+                    <EventBody jobId={job.id} event={event} />
+                  </Timeline.Item>
+                ))}
+              </Timeline>
+            </Card>
+          </Stack>
+        </Grid.Col>
+      </Grid>
+    </Stack>
+  );
+}
+
+// For postings the checks can't judge, such as a page that stays up after the company has gone.
+function PostingSwitch({ job }: { job: JobDetail }) {
+  const send = useSend();
+  const [opened, { toggle, close }] = useDisclosure(false);
+  const mark = (status: "open" | "removed", note?: string) =>
+    send.mutate(
+      { path: `/jobs/${job.id}/posting`, method: "PUT", body: { status, note: note || null } },
+      { onSuccess: close },
+    );
+
+  if (job.posting_status === "removed") {
+    return (
+      <Button variant="default" loading={send.isPending} onClick={() => mark("open")}>
+        Mark as open
+      </Button>
+    );
+  }
+  return (
+    <Popover opened={opened} onChange={close} position="bottom-end" withArrow trapFocus>
+      <Popover.Target>
+        <Button variant="default" onClick={toggle}>
+          Mark as removed
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            mark("removed", new FormData(e.currentTarget).get("note") as string);
+          }}
+        >
+          <Stack gap="xs" w={280}>
+            <TextInput
+              name="note"
+              label="Why (optional)"
+              placeholder="The company has shut down"
+              data-autofocus
+            />
+            <Text size="xs" c="dimmed">
+              Posting checks and scout runs won't reopen it. You can undo this here.
+            </Text>
+            <Button type="submit" color="red" loading={send.isPending}>
+              Mark as removed
+            </Button>
+          </Stack>
+        </form>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+function Notes({ job }: { job: JobDetail }) {
+  const send = useSend();
+  return (
+    <Card withBorder>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = Object.fromEntries(new FormData(e.currentTarget));
+          const body = { ...form, follow_up_on: form.follow_up_on || null };
+          send.mutate({ path: `/jobs/${job.id}`, method: "PATCH", body });
+        }}
+      >
+        <Stack>
+          <Textarea name="notes" label="Your notes" defaultValue={job.notes} autosize minRows={3} />
+          <Group align="end">
+            <TextInput
+              name="follow_up_on"
+              label="Follow up on"
+              type="date"
+              defaultValue={job.follow_up_on ?? ""}
+            />
+            <Button type="submit" variant="default" loading={send.isPending}>
+              Save
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Card>
+  );
+}
+
+function AddEvent({ jobId }: { jobId: number }) {
+  const send = useSend();
+  return (
+    <Card withBorder>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const { type, when, note } = Object.fromEntries(new FormData(form)) as Record<string, string>;
+          const occurred_at = when ? new Date(when).toISOString() : null;
+          send.mutate(
+            { path: `/jobs/${jobId}/events`, body: { type, occurred_at, note } },
+            { onSuccess: () => form.reset() },
+          );
+        }}
+      >
+        <Stack>
+          <Group grow>
+            <Select
+              name="type"
+              label="What happened"
+              data={[{ value: "note", label: "Note" }, ...statusOptions]}
+              defaultValue="note"
+              allowDeselect={false}
+            />
+            <TextInput name="when" label="When (empty for now)" type="datetime-local" />
+          </Group>
+          <TextInput name="note" label="Details" placeholder="Interview with the CTO" />
+          <Button type="submit" variant="default" loading={send.isPending}>
+            Add to timeline
+          </Button>
+        </Stack>
+      </form>
+    </Card>
+  );
+}
+
+function EventBody({ jobId, event }: { jobId: number; event: JobEvent }) {
+  const send = useSend();
+  return (
+    <Group justify="space-between" wrap="nowrap" align="start">
+      <div>
+        {event.note && <Text size="sm">{event.note}</Text>}
+        <Text size="xs" c="dimmed">
+          {formatTime(event.occurred_at)}, {event.actor}
+        </Text>
+      </div>
+      {event.actor === "you" && !event.type.startsWith("posting_") && (
+        <CloseButton
+          size="sm"
+          aria-label="Delete this entry"
+          onClick={() => send.mutate({ path: `/jobs/${jobId}/events/${event.id}`, method: "DELETE" })}
+        />
+      )}
+    </Group>
+  );
+}

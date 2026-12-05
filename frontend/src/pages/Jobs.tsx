@@ -1,0 +1,234 @@
+import {
+  Anchor,
+  Badge,
+  Button,
+  Group,
+  Modal,
+  SegmentedControl,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  UnstyledButton,
+} from "@mantine/core";
+import { useDisclosure, useLocalStorage } from "@mantine/hooks";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+
+import { type Job, type JobDetail, useApi, useSend } from "../api";
+import { formatDate, STATUSES, statusOptions } from "../labels";
+import { RunScout } from "../RunScout";
+
+const IN_PROGRESS = ["applied", "screening", "interviewing", "offer"];
+const VIEWS: Record<string, (job: Job) => boolean> = {
+  "To review": (j) =>
+    ["new", "interested"].includes(j.application_status) &&
+    j.posting_status !== "removed" &&
+    !j.company_excluded,
+  "In progress": (j) => IN_PROGRESS.includes(j.application_status),
+  Closed: (j) => !VIEWS["To review"](j) && !VIEWS["In progress"](j),
+  All: () => true,
+};
+
+const POSTING_COLORS = {
+  open: "green",
+  unverified: "yellow",
+  "not found once": "orange",
+  removed: "red",
+  "removed by you": "red",
+};
+
+// A second failed check in a row marks the posting as removed.
+const postingLabel = (job: Job): keyof typeof POSTING_COLORS => {
+  if (job.removed_by_user) return "removed by you";
+  if (job.failed_checks > 0 && job.posting_status !== "removed") return "not found once";
+  return job.posting_status;
+};
+
+type Column = { sortBy?: (job: Job) => string | number | null; highestFirst?: boolean };
+const COLUMNS: Record<string, Column> = {
+  Fit: { sortBy: (j) => j.fit_score, highestFirst: true },
+  Job: { sortBy: (j) => j.company.toLowerCase() },
+  Pay: {}, // free text, so it has no useful order
+  Posting: { sortBy: (j) => Object.keys(POSTING_COLORS).indexOf(postingLabel(j)) },
+  Found: { sortBy: (j) => j.created_at, highestFirst: true },
+  "Your status": { sortBy: (j) => Object.keys(STATUSES).indexOf(j.application_status) },
+};
+
+function sorted(jobs: Job[], column: string, descending: boolean) {
+  const value = COLUMNS[column]?.sortBy ?? COLUMNS.Fit.sortBy!;
+  return jobs.toSorted((a, b) => {
+    const [x, y] = [value(a), value(b)];
+    if (x === y) return 0;
+    if (x === null) return 1; // unknown values stay last either way
+    if (y === null) return -1;
+    return x < y === descending ? 1 : -1;
+  });
+}
+
+export function Fit({ score }: { score: number | null }) {
+  if (score === null) return null;
+  const color = score >= 85 ? "green" : score >= 70 ? "yellow" : "gray";
+  return (
+    <Badge color={color} miw={44}>
+      {score}
+    </Badge>
+  );
+}
+
+export function Posting({ job }: { job: Job }) {
+  const label = postingLabel(job);
+  return (
+    <Badge variant="light" color={POSTING_COLORS[label]} miw="max-content">
+      {label}
+    </Badge>
+  );
+}
+
+export function StatusSelect({ job }: { job: Job }) {
+  const send = useSend();
+  return (
+    <Select
+      aria-label={`Application status for ${job.company}`}
+      data={statusOptions}
+      value={job.application_status}
+      allowDeselect={false}
+      disabled={send.isPending}
+      w={150}
+      onChange={(type) => send.mutate({ path: `/jobs/${job.id}/events`, body: { type } })}
+    />
+  );
+}
+
+export function Jobs() {
+  const { data: jobs = [] } = useApi<Job[]>("/jobs");
+  const [view, setView] = useState("To review");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useLocalStorage({
+    key: "jobs-sort",
+    defaultValue: { column: "Fit", descending: true },
+    getInitialValueInEffect: false,
+  });
+  const [adding, modal] = useDisclosure();
+
+  const matching = jobs.filter(
+    (j) =>
+      VIEWS[view](j) && `${j.company} ${j.title}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const shown = sorted(matching, sort.column, sort.descending);
+
+  return (
+    <Stack>
+      <RunScout />
+      <Group>
+        <SegmentedControl data={Object.keys(VIEWS)} value={view} onChange={setView} />
+        <TextInput
+          aria-label="Search"
+          placeholder="Search company or title"
+          value={search}
+          onChange={(e) => setSearch(e.currentTarget.value)}
+          flex={1}
+          miw={180}
+        />
+        <Button variant="default" onClick={modal.open}>
+          Add job
+        </Button>
+      </Group>
+      <Table.ScrollContainer minWidth={900}>
+        <Table verticalSpacing="sm">
+          <Table.Thead>
+            <Table.Tr>
+              {Object.entries(COLUMNS).map(([column, { sortBy, highestFirst = false }]) => {
+                const active = sort.column === column;
+                const arrow = !active ? "↕" : sort.descending ? "↓" : "↑";
+                const direction = sort.descending ? "descending" : "ascending";
+                const descending = active ? !sort.descending : highestFirst;
+                return (
+                  <Table.Th key={column} aria-sort={active ? direction : undefined}>
+                    {sortBy ? (
+                      <UnstyledButton
+                        fz="inherit"
+                        fw="inherit"
+                        style={{ whiteSpace: "nowrap" }}
+                        onClick={() => setSort({ column, descending })}
+                      >
+                        {column}{" "}
+                        <Text span inherit aria-hidden c={active ? undefined : "dimmed"}>
+                          {arrow}
+                        </Text>
+                      </UnstyledButton>
+                    ) : (
+                      column
+                    )}
+                  </Table.Th>
+                );
+              })}
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {shown.map((job) => (
+              <Table.Tr key={job.id}>
+                <Table.Td>
+                  <Fit score={job.fit_score} />
+                </Table.Td>
+                <Table.Td>
+                  <Anchor component={Link} to={`/jobs/${job.id}`}>
+                    {job.title}
+                  </Anchor>
+                  <Text size="sm" c="dimmed">
+                    {job.company}
+                  </Text>
+                </Table.Td>
+                <Table.Td maw={240}>
+                  <Text size="sm" lineClamp={2}>
+                    {job.compensation}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  <Posting job={job} />
+                </Table.Td>
+                <Table.Td>{formatDate(job.created_at)}</Table.Td>
+                <Table.Td>
+                  <StatusSelect job={job} />
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      <Text c="dimmed" size="sm">
+        {shown.length} of {jobs.length} jobs
+      </Text>
+      <Modal opened={adding} onClose={modal.close} title="Add a job">
+        <AddJob />
+      </Modal>
+    </Stack>
+  );
+}
+
+function AddJob() {
+  const send = useSend<JobDetail>();
+  const navigate = useNavigate();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const { url, ...job } = Object.fromEntries(new FormData(e.currentTarget));
+        send.mutate(
+          { path: "/jobs", body: { ...job, url: url || null } },
+          { onSuccess: (added) => navigate(`/jobs/${added.id}`) },
+        );
+      }}
+    >
+      <Stack>
+        <TextInput name="company" label="Company" required data-autofocus />
+        <TextInput name="title" label="Job title" required />
+        <TextInput name="url" label="Link" type="url" placeholder="https://" />
+        <Button type="submit" loading={send.isPending}>
+          Add
+        </Button>
+      </Stack>
+    </form>
+  );
+}

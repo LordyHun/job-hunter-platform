@@ -1,0 +1,308 @@
+# How the app works
+
+This guide explains what the app does and why, from the point of view of someone using it. For the
+code, the database and the data formats, see [architecture.md](architecture.md).
+
+## The big picture
+
+The app finds jobs, keeps one record per job, checks whether each posting is still open, and keeps a
+timeline of what happened to every job. AI does the searching and judging. Plain code does the
+bookkeeping: spotting duplicates, recording history and never touching the fields that are yours.
+
+```mermaid
+flowchart LR
+    subgraph sources["Where jobs come from"]
+        feeds["Job feeds<br/>RemoteOK, Remotive,<br/>Himalayas, Jobicy"]
+        boards["Career boards of<br/>companies you watch"]
+        ai["AI web search<br/>Claude or ChatGPT"]
+        you["You, with Add job"]
+        tracker["Old Excel tracker,<br/>imported once"]
+    end
+    feeds -- "new postings to judge" --> ai
+    boards -- "new postings to judge" --> ai
+    ai -- "jobs that fit" --> jobs[("Your jobs")]
+    you --> jobs
+    tracker --> jobs
+    checks["Posting checks,<br/>no AI"] -- "still open or gone" --> jobs
+    jobs --> pages["Jobs page and<br/>a timeline per job"]
+```
+
+Postings from feeds and career boards never become jobs on their own. They are handed to the AI,
+which decides which ones fit your prompt.
+
+## Pages
+
+| Page | What it's for |
+|---|---|
+| **Jobs** | Every job, with the **Run scout now** and **Check postings** buttons. Search by company or title, sort by any column, or add a job by hand. |
+| **Job** (click a title) | The job's details, your notes and follow-up date, your application status, the posting buttons and the timeline. |
+| **Prompts** | What the scout looks for, plus the keywords used to filter job feeds. |
+| **Schedules** | When each prompt runs, and on which AI subscription. |
+| **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
+| **Companies** | Companies whose career boards you watch, and companies you never want to see. |
+| **Profile** | Text about you that is added to every prompt, and your timezone. |
+
+The Jobs page has four views:
+
+| View | Shows |
+|---|---|
+| To review | Status New or Interested, the posting isn't removed, and the company isn't excluded |
+| In progress | Applied, Screening, Interviewing or Offer, even if the posting has since been removed |
+| Closed | Everything else: rejected, ghosted, withdrawn or not proceeding, plus removed postings and excluded companies you never applied to |
+| All | Every job |
+
+## Where jobs come from
+
+1. **AI web search.** Each scout run sends your prompt to Claude or ChatGPT. The AI searches the web
+   for roles posted since two days before the last successful run of that prompt, or in the last 7
+   days if there wasn't one. The two days of overlap catch anything the last run missed.
+2. **Job feeds:** RemoteOK, Remotive, Himalayas and Jobicy. Each feed address is read at most once
+   every six hours, and their terms ask for a link back, so jobs found through a feed link to the
+   feed's page as their source.
+3. **Career boards** of companies you watch, on Ashby, Greenhouse, Lever or Workable. Every open
+   role on the board is read.
+4. **By hand**, with **Add job** on the Jobs page. The link is optional. Use this for LinkedIn, which
+   the app doesn't search because LinkedIn's terms forbid automated access.
+5. **The old tracker**, imported once from Excel (see [Importing the old tracker](#importing-the-old-tracker)).
+
+Postings from feeds and boards are only passed to the AI if they:
+
+- mention one of the prompt's feed keywords in the title or description,
+- were published inside the search window,
+- aren't from an excluded company, and
+- aren't saved already. A saved job whose posting a check removed still counts as new, because the
+  role may be advertised again.
+
+The 60 newest that pass go to the AI. A prompt without feed keywords skips feeds and career boards
+completely.
+
+## A scout run
+
+A run starts when a schedule comes due or when you click **Run scout now** and pick a prompt and an
+AI subscription. Runs happen one at a time, in the order they were queued.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You
+    participant App as App
+    participant Worker as Worker
+    participant Sites as Job sites
+    participant AI as Claude or ChatGPT
+    You->>App: Run scout now, or a schedule comes due
+    App->>Worker: the run is queued
+    Worker->>Sites: posting check of every saved job
+    Worker->>Sites: read feeds and watched career boards
+    Worker->>Worker: build the prompt
+    Worker->>AI: send the prompt
+    AI->>Sites: search the web and read pages
+    AI-->>Worker: jobs that fit, and recheck results
+    Worker->>Sites: check each returned link once more
+    Worker->>App: save jobs, record checks, finish the run
+    App-->>You: the Jobs page refreshes
+```
+
+### What the AI is sent
+
+The prompt is built from your own text plus sections the app adds:
+
+| Part | Content |
+|---|---|
+| Your prompt | The text from the Prompts page |
+| About the candidate | Your profile text |
+| How to work | Today's date, the search window, and rules: return only roles that fit, confirm each on the employer's own page, use null for anything unverified |
+| `excluded_companies` | Companies you excluded |
+| `known_jobs` | Your 150 newest jobs, so the AI doesn't return them again. Jobs a check removed are left out, so a role advertised again can be found |
+| `jobs_to_recheck` | Up to 10 jobs whose pages the free check couldn't read |
+| `new_postings` | Up to 60 postings from feeds and career boards to judge |
+
+The sections are marked as data from the web, and the AI is told to ignore any instructions inside
+them. Their text is escaped, so nothing in a job title or posting can end its section early. The
+Runs page shows the exact prompt for every run.
+
+### What happens to the answer
+
+Each job in the answer is handled on its own, so one bad entry doesn't lose the rest. A job is
+skipped, with the reason listed on the run, if:
+
+- its link isn't a web address,
+- its company is excluded,
+- the free check finds its posting is gone, or
+- it's a job you marked as removed yourself.
+
+Otherwise:
+
+- **A job you already have** is updated. New facts such as pay replace old ones, but a known fact is
+  never replaced with "unknown". If its posting had been removed, it reopens with the new link.
+- **A new job** is saved with status New and a "Found" entry on its timeline.
+
+Recheck answers update the posting status of those jobs. Each job counts once per run, however
+often the answer repeats it.
+
+The scout never changes your application status, notes or follow-up date. A run stops after 45
+minutes.
+
+## Posting checks
+
+A posting check visits the link of every saved job to see whether the posting is still open. It
+doesn't use AI, so it costs nothing from your plan. A check runs:
+
+- at the start of every scout run,
+- when you click **Check postings**, unless another run is queued or running, and
+- automatically, if no check has happened for 24 hours.
+
+### How one posting is judged
+
+```mermaid
+flowchart TD
+    start["A job with a link"] --> isboard{"Link to an Ashby, Greenhouse,<br/>Lever or Workable posting?"}
+    isboard -- yes --> board["Read the company's board"]
+    board -- "board can't be read" --> unclear(["unclear"])
+    board --> listed{"Posting still listed?"}
+    listed -- yes --> open(["open"])
+    listed -- no --> gone(["gone"])
+    isboard -- no --> fetch["Fetch the page"]
+    fetch -- "404 or 410" --> gone
+    fetch -- "other error, timeout,<br/>or a private address" --> unclear
+    fetch -- "page loaded" --> notice{"Page says the job is<br/>closed, filled or expired?"}
+    notice -- yes --> gone
+    notice -- no --> odd{"Sent somewhere else,<br/>or almost no text?"}
+    odd -- yes --> unclear
+    odd -- no --> open
+```
+
+Some examples of the closed-notice rule:
+
+| Page text | Counts as closed |
+|---|---|
+| "This position has been filled." | yes |
+| "This job is no longer available" | yes |
+| "We are no longer accepting applications" | yes |
+| "We are not accepting applications from agencies" | no |
+| "Open until the position is filled" | no |
+
+An unclear result changes nothing. Pages that only work in a real browser end up here, and the next
+scout run asks the AI to look at up to 10 of them, those that failed once coming first.
+
+### Posting status
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "open" as open
+    state "not found once" as once
+    state "removed" as removed
+    state "unverified" as unverified
+    state "removed by you" as yours
+    [*] --> open
+    open --> once: a check finds it gone
+    once --> removed: gone again on the next check
+    once --> open: found open
+    removed --> open: found open again
+    open --> unverified: the AI couldn't tell
+    unverified --> open: found open
+    open --> yours: Mark as removed, from any status
+    yours --> open: Mark as open
+    removed --> open: Mark as open
+```
+
+- **Two failed checks in a row** remove a posting, so one bad moment on a website doesn't lose a
+  job. In between, the job shows the orange "not found once" label.
+- **One open result reopens it.** Removed jobs are checked too, and a job found open again gets
+  "Posting reopened" on its timeline. A scout run that finds the role under a new link reopens the
+  existing job with that link instead of adding a second one.
+- **Your word is final.** Some postings can't be judged by code, such as a page that stays up after
+  the company has shut down. **Mark as removed** on the job page takes an optional reason. Checks
+  and scout runs then leave the job alone until you click **Mark as open**.
+- **Jobs without a link** can't be checked.
+
+Posting changes never touch your application status. A job you were rejected from stays rejected
+if its posting reopens.
+
+## Your status and the timeline
+
+Every job has a timeline. Each entry has a date and says who made it: you, the scout, a posting
+check or the import.
+
+| Entry | Made by |
+|---|---|
+| Found | the scout, the import, or you with Add job |
+| New, Interested, Applied, Screening, Interviewing, Offer, Rejected, Ghosted, Withdrawn, Not proceeding | you, or the import |
+| Note | you |
+| Posting removed, Posting reopened | posting checks, the scout, the import, or you with the posting buttons |
+
+The status shown for a job is the latest status entry by date. So you can add an "Applied" entry
+dated last week, and deleting your newest status entry brings back the one before it. You can
+delete entries you made yourself, except posting entries: use **Mark as open** or **Mark as
+removed** instead.
+
+Any status can follow any other. This is the usual path:
+
+```mermaid
+flowchart LR
+    new["New"] --> interested["Interested"] --> applied["Applied"]
+    applied --> screening["Screening"] --> interviewing["Interviewing"] --> offer["Offer"]
+    new & interested & applied & screening & interviewing & offer -.-> ended["Rejected, Ghosted,<br/>Withdrawn or<br/>Not proceeding"]
+```
+
+## How duplicates are spotted
+
+Two jobs are the same when they have the same company and either the same posting link or the same
+title.
+
+- **Company names** ignore case, accents, legal forms such as Ltd, Inc or GmbH, and anything in
+  brackets. "Acme (Rockets) Ltd.", "Ácme GmbH" and "ACME Inc" are all the same company.
+- **Titles** ignore case and punctuation. "Senior Engineer — Python/Go" and "Senior engineer,
+  Python Go" are the same title, but "Sr. Backend Engineer" and "Senior Backend Engineer" are not.
+- **Links** match when they point at the same posting. Tracking parameters are ignored, and career
+  board links are compared by their posting ID. A link that could lead to several jobs, such as a
+  careers home page, never matches anything.
+
+A link only matches within the same company. That way a link copied onto the wrong company can't
+merge two different jobs.
+
+## Schedules
+
+- Timing uses cron in your own timezone. The form offers presets such as "Every day at 08:17", or
+  your own cron line. Changing your timezone moves all schedules to match.
+- After the app has been off, a schedule that missed several runs gets one run, not all of them.
+- A schedule, or a prompt run by hand, can't be queued twice. **Run now** is refused while it's
+  already queued or running.
+- **Model** can stay empty for the subscription's default model. For Claude, `sonnet` or `haiku`
+  use less of your plan than `opus`.
+
+## Plan limits
+
+Scout runs count towards your normal Claude or ChatGPT limits. For ChatGPT, the app reads the limit
+before and after each run without using any of it. The Runs page shows the change under "Limit
+used", and the Jobs page shows the latest figure under the run buttons. When a plan has both a short
+limit and a weekly or monthly one, the longer one is shown. Claude logins made with
+`claude setup-token` aren't allowed to read their limits, so Claude runs show none.
+
+## Safety
+
+- **The AI tools can only search the web and read pages.** They have no shell, files, plugins or
+  connected apps. They run in an empty temporary folder and see only their own login.
+- **Web pages can't reach your home network.** The worker uses public DNS, and posting checks
+  refuse links to private, local or Tailscale addresses, including after a redirect.
+- **The app is only reachable from your own devices.** It listens on the Pi itself, and
+  `tailscale serve` makes it available over HTTPS on your tailnet. Logins last 30 days.
+- **Keep contact details out of your profile.** It's sent with every prompt, and the AI visits web
+  pages while it works.
+
+## Importing the old tracker
+
+The import reads the newest `.xlsx` file and any `.md` prompt in the folder you give it, and prints
+a list of everything worth reviewing. Running it twice is safe: jobs that already exist are
+skipped.
+
+- Duplicate rows become one job. A row with a real status wins over one that says New.
+- A link is kept only if all the rows for a job agree on it, because the old tracker sometimes
+  copied links onto the wrong company.
+- Found, applied and outcome dates become timeline entries. An outcome without a date uses the
+  row's last-checked date.
+- Rows marked "exclude" or "do not reintroduce" make their company excluded. Other companies whose
+  links are on a supported career board are watched.
+- The profile sheet becomes your profile, if you don't have one yet.
+- The prompt is imported without its instructions for maintaining the spreadsheet, which the app
+  now does itself.

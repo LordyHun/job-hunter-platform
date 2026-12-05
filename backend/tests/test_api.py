@@ -1,0 +1,81 @@
+from tests.conftest import log_in, make_user
+
+
+def test_login_is_required(db, user):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app, base_url="https://testserver")
+    assert client.get("/api/jobs").status_code == 401
+    wrong = {"username": "sam", "password": "wrong"}
+    assert client.post("/api/login", json=wrong).status_code == 401
+
+
+def test_status_change_adds_one_event(client):
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer"}).json()
+    assert (
+        client.post("/api/jobs", json={"company": "Acme", "title": "Engineer"}).status_code == 409
+    )
+    event = {"type": "applied", "occurred_at": "2026-05-01T09:00:00+03:00", "note": "Via email"}
+    job = client.post(f"/api/jobs/{job['id']}/events", json=event).json()
+    assert job["application_status"] == "applied"
+    assert [e["type"] for e in job["events"]] == ["applied", "found"]  # backdated
+    job = client.delete(f"/api/jobs/{job['id']}/events/{job['events'][0]['id']}").json()
+    assert job["application_status"] == "new"
+
+
+def test_you_can_mark_a_posting_removed_and_open(client):
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer"}).json()
+    body = {"status": "removed", "note": "The company has shut down"}
+    job = client.put(f"/api/jobs/{job['id']}/posting", json=body).json()
+    assert (job["posting_status"], job["removed_by_user"]) == ("removed", True)
+    removed = job["events"][-1]
+    assert (removed["type"], removed["note"]) == ("posting_removed", "The company has shut down")
+    path = f"/api/jobs/{job['id']}/events/{removed['id']}"
+    assert client.delete(path).status_code == 409  # undone with the button instead
+    job = client.put(f"/api/jobs/{job['id']}/posting", json={"status": "open"}).json()
+    assert (job["posting_status"], job["removed_by_user"]) == ("open", False)
+
+
+def test_other_users_see_nothing(db, client, schedule):
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer"}).json()
+    make_user(db, "alex")
+    other = log_in("alex")
+    assert other.get("/api/jobs").json() == []
+    assert other.get("/api/schedules").json() == []
+    assert other.get(f"/api/jobs/{job['id']}").status_code == 404
+    assert other.post(f"/api/schedules/{schedule.id}/run").status_code == 404
+    stolen = {"prompt_id": schedule.prompt_id, "provider": "claude", "cron": "0 8 * * *"}
+    assert other.post("/api/schedules", json=stolen).status_code == 404
+    assert other.post("/api/runs", json=stolen).status_code == 404
+
+
+def test_run_now_queues_once(client, schedule):
+    assert client.post(f"/api/schedules/{schedule.id}/run").status_code == 201
+    assert client.post(f"/api/schedules/{schedule.id}/run").status_code == 409
+
+
+def test_prompt_runs_without_a_schedule(client, schedule):
+    body = {"prompt_id": schedule.prompt_id, "provider": "codex"}
+    run = client.post("/api/runs", json=body)
+    assert run.status_code == 201
+    assert (run.json()["schedule_id"], run.json()["status"]) == (None, "queued")
+    assert client.post("/api/runs", json=body).status_code == 409
+
+
+def test_posting_check_waits_for_other_runs(client):
+    assert client.post("/api/posting-checks").status_code == 201
+    assert client.post("/api/posting-checks").status_code == 409
+
+
+def test_schedule_checks_its_timing(client, schedule):
+    body = {"prompt_id": schedule.prompt_id, "provider": "codex", "cron": "often"}
+    assert client.post("/api/schedules", json=body).status_code == 422
+
+
+def test_jobs_show_when_their_company_is_excluded(client):
+    client.post("/api/jobs", json={"company": "Acme", "title": "Engineer"})
+    assert [j["company_excluded"] for j in client.get("/api/jobs").json()] == [False]
+    client.post("/api/companies", json={"name": "ACME Ltd", "excluded": True})
+    assert [j["company_excluded"] for j in client.get("/api/jobs").json()] == [True]

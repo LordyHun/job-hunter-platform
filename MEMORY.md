@@ -1,0 +1,122 @@
+# Project memory
+
+Shared memory for agents working on this repository: where the project stands, the decisions behind
+it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
+install and data go in the git-ignored `private/MEMORY.md`.
+
+## Current state (2026-12-05)
+
+**Built**
+
+- Docker compose with `db`, `api`, `worker` and `tests`. FastAPI, SQLAlchemy and Alembic on the
+  backend (Python 3.15), React, Vite and Mantine on the frontend (Node 26). Postgres 19.
+- Scout runs on a Claude or ChatGPT subscription through the `claude` and `codex` CLIs, with web
+  search as their only tool. Job feeds and watched career boards supply postings for the AI to
+  judge.
+- Posting checks without AI: at the start of every run, from the Check postings button, and daily.
+  Two failed checks remove a posting, one open result reopens it, and the user can mark a posting
+  removed or open by hand.
+- A timeline per job, application status from the timeline, duplicate detection, import of the old
+  Excel tracker, and ChatGPT plan usage on each run.
+- Docs in `docs/`, and these agent files.
+- CI in `.github/workflows/ci.yml`: lint, tests, image build and a start-up check on arm64. No
+  deployment step.
+
+**Verified:** 110 backend tests, ruff and the TypeScript check pass. Each feature was also tried in
+the browser on a separate test copy. The owner's install runs on a Mac.
+
+**Not done or not tested yet**
+
+- Running on the Raspberry Pi, including a reboot there, and the Claude CLI on the Pi's memory page
+  size.
+- A real Claude run: no Claude token is set up yet. Claude's plan limits can't be read with
+  `claude setup-token` logins.
+- Reopening a removed job under a new link is covered by tests only.
+- The work-log Stop hook has only been pipe-tested. It loads in Claude Code sessions started after
+  2026-12-05. The first such session should confirm that it asks for a log entry after changing
+  files.
+
+**Known limits:** LinkedIn isn't searched, because its terms forbid it. Pages that need a real
+browser are left for the AI. One user until API keys are supported.
+
+## Decisions
+
+- Use the latest stable releases of runtimes, base images and libraries (the LTS line for Node).
+  Look up what is current instead of relying on memory. The AI CLIs stay pinned.
+- The AI only searches and judges. Code does the bookkeeping: duplicates, history, and never
+  touching the user's own fields.
+- Subscriptions through the official CLIs, not API keys. Each schedule uses one provider, with no
+  fallback.
+- One user for now: the providers' terms don't allow running other people's searches on one login.
+- Reachable only over Tailscale, so a simple username and password login is enough.
+- LinkedIn jobs are added by hand. Reading LinkedIn's job-alert emails is an idea for later.
+- remote-ledger (github.com/dark-matter08/remote-ledger) was one of the inspirations, and one of the
+  projects checked out before work started. Inspirations are credited in the README, and their code
+  isn't copied or ported.
+- A posting is removed only after two failed checks in a row. Errors and unreadable pages never
+  count as gone, and a removal by the user is final until they undo it.
+- Later, if wanted: résumé tailoring, reading email, marking jobs as ghosted automatically,
+  provider fallback, API keys and more users, backups.
+
+## Log
+
+Newest first.
+
+### 2026-12-05
+
+- **First commit of the app.** Committed to `main` after the personal-data check and a `gitleaks`
+  scan of the files found nothing.
+- **Postgres 19.** `postgres:19-trixie`, with a new volume, `pgdata`, mounted at
+  `/var/lib/postgresql` as images since 18 expect. Existing data was moved by dump and restore,
+  keeping the old volume. Verified on a throwaway project (110 tests, app start, data survives
+  removing the containers) and on a real database: row counts, checksums, sequences and the app's
+  `alembic check` matched. The only schema difference is how one partial index's casts are written.
+  Not run on GitHub or the Pi.
+- **Latest versions.** Python 3.13 to 3.15, Node 22 to 26 LTS, Debian bookworm to trixie for those
+  images, the CI runner to `ubuntu-26.04-arm`, and `uv lock --upgrade`. The worker now installs
+  `libatomic1`, without which Node 26 doesn't start there. Dropped the `opentelemetry-api<1.46`
+  cap (1.46.1 works, with a deprecation warning from inside FastAPI). `ruff format` now writes
+  `except A, B:` without parentheses. Verified on a separate project: lint, 110 tests,
+  `alembic check`, app start, both CLIs print versions, `codex app-server` answers, one page fetch.
+  Not tried: a real AI run, the Pi, GitHub.
+- **CI.** Added `.github/workflows/ci.yml`, for pushes to `main` and pull requests: one job lints
+  and tests, another builds the images, starts the app and checks that the worker is ready and both
+  AI CLIs run. Standard runners are free for public repositories. Verified by running its steps on a
+  clean copy of the files headed for git, in a separate compose project: 110 tests passed. Not run
+  on GitHub yet. Open: how to deploy. GitHub can't reach an install behind Tailscale, and the worker
+  image shouldn't be published, since the Claude Code in it is all rights reserved. Suggested: the
+  Pi pulls and rebuilds itself once CI has passed.
+- **Agent files.** Added `AGENTS.md`, `MEMORY.md`, `CLAUDE.md` (imports the other files for Claude
+  Code), a git-ignored `private/` folder with its own `AGENTS.md`, `MEMORY.md` and a check for
+  personal data in files headed for git, and a Stop hook (`.claude/hooks/work_log_check.py`) that
+  asks for a log entry when files changed after the last one. The hook was pipe-tested. It loads in
+  new Claude Code sessions.
+- **Prompt escaping.** The `known_jobs` and `excluded_companies` sections now hold one JSON string
+  per line, like the other data sections, so a job title can't close its section or pass for
+  several entries. Added a test, and dry-ran the prompt on the owner's real data.
+- **Docs.** Wrote `docs/how-it-works.md` and `docs/architecture.md` with 11 Mermaid diagrams, all
+  rendered with Mermaid 11. The matching examples were run through the real code.
+- **Mark as removed.** Buttons on the job page set or clear `jobs.removed_by_user` (migration
+  `3b9d51f0c8a4`). Posting checks skip such jobs, and scout runs don't save them again. Needed
+  because some pages stay up after a company has closed. Posting timeline entries can't be deleted;
+  the buttons undo them instead.
+
+### 2026-12-04
+
+- **Check postings button and reopening.** Posting checks without AI became their own kind of run
+  (provider `posting check`). Removed jobs are checked too and reopen when found open. A scout run
+  that finds a removed role under a new link reopens the existing job with that link. The scout
+  skips jobs whose link the free check says is gone.
+- **Free check first.** Every run now starts with the posting check, and the AI only rechecks pages
+  code can't read, at most 10. The AI had called dead listings open, and failed jobs weren't being
+  rechecked. A daily check runs if none has for 24 hours.
+- **Runs page.** Added "Removed" and "Limit used" columns, and listed posting checks.
+- **Plan usage.** The worker reads ChatGPT's limit before and after each run through
+  `codex app-server` (migration `7c0e4b9a2f13`). Added `runs.jobs_removed` (migration
+  `e15d3a86c7b2`).
+- **"Not found once" label** for jobs with one failed check.
+- **Run scout now** button, and sortable columns on the jobs list.
+- **Generic names.** Requests to job sites had carried the project's name in the User-Agent, and
+  so had one test call to OpenAI. Both now use generic names.
+- **First version.** Compose setup, data model and migrations, login, jobs and timeline, the Claude
+  and Codex runners, feeds, career boards, posting checks, the tracker import and the React pages.
