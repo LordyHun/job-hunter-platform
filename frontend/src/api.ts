@@ -87,6 +87,15 @@ export type Company = {
   excluded_reason: string | null;
 };
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
@@ -98,10 +107,11 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   if (!response.ok) {
     const detail = data?.detail ?? "Something went wrong";
     // Invalid input comes back as a list, with messages like "Value error, Use five cron fields".
-    throw new Error(
+    throw new ApiError(
       typeof detail === "string"
         ? detail
         : detail.map((d: { msg: string }) => d.msg.replace("Value error, ", "")).join(". "),
+      response.status,
     );
   }
   return data;

@@ -1,6 +1,7 @@
 import pytest
 
-from app.links import link_key
+from app.links import clean_link, link_key
+from app.sources import web_link
 
 ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
@@ -97,3 +98,46 @@ def test_different_postings_never_match():
 )
 def test_links_several_postings_could_share_have_no_key(link):
     assert link_key(link) is None
+
+
+@pytest.mark.parametrize(
+    ("link", "clean"),
+    [
+        (
+            "https://bakery.test/jobs/48213?utm_source=chatgpt.com&UTM_Medium=email",
+            "https://bakery.test/jobs/48213",
+        ),
+        (
+            "https://bakery.test/careers?gh_jid=90210&gh_src=abc1&gclid=x7",
+            "https://bakery.test/careers?gh_jid=90210",
+        ),
+        (
+            f"https://jobs.lever.co/bakery/{ID}?lever-source%5B%5D=LinkedIn&lever-origin=applied",
+            f"https://jobs.lever.co/bakery/{ID}",
+        ),
+        (
+            "https://bakery.test/jobs/48213?q=a%20b+c&fbclid=a1&lang=en#apply",
+            "https://bakery.test/jobs/48213?q=a%20b+c&lang=en#apply",
+        ),
+        (
+            "https://bakery.test/jobs/48213?ref=newsletter&source=LinkedIn",
+            "https://bakery.test/jobs/48213",
+        ),
+        # Some sites name the job's reference this way, so a number stays.
+        ("https://bakery.test/job.aspx?ref=4521&src=feed", "https://bakery.test/job.aspx?ref=4521"),
+        ("https://bakery.test/jobs?q=bread&page=2", "https://bakery.test/jobs?q=bread&page=2"),
+        ("mailto:jobs@bakery.test?utm_source=x", "mailto:jobs@bakery.test?utm_source=x"),
+        (None, None),
+    ],
+)
+def test_tracking_parameters_are_removed(link, clean):
+    assert clean_link(link) == clean
+    assert link_key(link) == link_key(clean)
+
+
+@pytest.mark.parametrize(
+    "link", ["https://jobs..bakery.test/1", "https://.bakery.test/1", f"https://{'a' * 64}.test/1"]
+)
+def test_a_name_that_cannot_be_looked_up_is_not_a_web_link(link):
+    assert web_link(link) is None
+    assert clean_link(link) == link

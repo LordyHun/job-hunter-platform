@@ -79,3 +79,30 @@ def test_jobs_show_when_their_company_is_excluded(client):
     assert [j["company_excluded"] for j in client.get("/api/jobs").json()] == [False]
     client.post("/api/companies", json={"name": "ACME Ltd", "excluded": True})
     assert [j["company_excluded"] for j in client.get("/api/jobs").json()] == [True]
+
+
+def test_job_links_lose_tracking_and_must_have_a_usable_name(client):
+    url = "https://acme.test/jobs/12345?utm_source=news&gclid=x1"
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer", "url": url})
+    assert job.json()["url"] == "https://acme.test/jobs/12345"
+    bad = {"company": "Acme", "title": "Baker", "url": "https://jobs..acme.test/1"}
+    response = client.post("/api/jobs", json=bad)
+    assert response.status_code == 422
+    assert "isn't valid" in response.json()["detail"][0]["msg"]
+
+
+def test_the_page_is_checked_for_a_new_version_on_every_visit(tmp_path):
+    from fastapi.testclient import TestClient
+    from starlette.applications import Starlette
+    from starlette.routing import Mount
+
+    from app.main import ReactApp
+
+    (tmp_path / "index.html").write_text("<p>App</p>")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "index-a1b2.js").write_text("")
+    client = TestClient(Starlette(routes=[Mount("/", ReactApp(directory=tmp_path, html=True))]))
+    for page in ("/", "/jobs/5"):
+        response = client.get(page)
+        assert (response.text, response.headers["cache-control"]) == ("<p>App</p>", "no-cache")
+    assert "cache-control" not in client.get("/assets/index-a1b2.js").headers

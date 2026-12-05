@@ -77,8 +77,9 @@ backend/
     auth.py              login check and per-user ownership check
     jobs.py              finding jobs, timeline events, posting status rules
     identity.py          company and title keys
-    links.py             link keys
+    links.py             link keys and removing tracking parameters
     importer.py          old tracker import
+    time_limits.py       time limits for a fetch or a whole run
     cli.py               create-user and import commands
     api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies
     scout/
@@ -103,6 +104,13 @@ frontend/src/
   pages/                 one file per page
 ```
 
+The API container serves the built frontend. Its page, `index.html`, is sent with
+`Cache-Control: no-cache`, so a browser checks for a new one on every visit and never runs the
+scripts from before a rebuild. The scripts get new names with every build. The page sets
+`<meta name="referrer" content="no-referrer">`, so job sites opened from it aren't told the app's
+address. The login page shows only when the API answers 401. Any other failure, such as the
+database being down during a rebuild, shows the error with a **Try again** button.
+
 ## The worker
 
 One worker process runs at a time. It holds a Postgres advisory lock on a dedicated connection, so a
@@ -112,9 +120,9 @@ second worker waits instead of running the same jobs twice.
 flowchart TD
     start(["Start"]) --> lock{"Advisory lock<br/>8317001 free?"}
     lock -- "no" --> sleep30["Wait 30 seconds"] --> lock
-    lock -- "yes" --> interrupted["Mark runs still 'running'<br/>from before a restart as failed"]
-    interrupted --> alive["Check the lock connection<br/>is still alive"]
-    alive --> due["Queue a run for each due schedule<br/>and move its next_run_at"]
+    lock -- "yes" --> alive["Check the lock connection<br/>is still alive"]
+    alive --> interrupted["Mark runs still 'running'<br/>as failed: they were cut off"]
+    interrupted --> due["Queue a run for each due schedule<br/>and move its next_run_at"]
     due --> daily["Queue a posting check for each user<br/>not checked in 24 hours"]
     daily --> pick{"A queued run?"}
     pick -- "yes, the oldest" --> execute["Execute it"] --> sleep15
@@ -122,7 +130,9 @@ flowchart TD
 ```
 
 If the lock connection dies, the check fails, the process exits and Docker restarts it. An error
-inside one loop is logged and the loop carries on.
+inside one loop is logged and the loop carries on. Runs only execute inside the loop, one at a
+time, so a run still marked running at the top of the loop was cut off, by a restart or by an error
+while saving how it ended.
 
 ### Executing a run
 
@@ -144,6 +154,21 @@ flowchart TD
 
 The posting check commits after each job, so its results survive even if the AI step fails later.
 
+### Time limits
+
+| Step | Limit | Then |
+|---|---|---|
+| The whole run, from the posting check to saving the answer | 90 minutes, `RUN_SECONDS` | The run fails |
+| The AI command-line tool | 45 minutes | Its process group is killed and the run fails |
+| Reading ChatGPT's plan limit | 30 seconds | The command is killed and no usage is shown |
+| A page fetch with its redirects, a feed or a career board | 60 seconds, `FETCH_SECONDS` | Like any other timeout: unclear, or the feed or board is skipped |
+
+httpx's own timeouts only limit each wait for data, so a page that sends a byte every few seconds
+would never time out. `time_limits.time_limit` uses the process's alarm signal instead, which
+interrupts whatever the worker is waiting for. It only works in the main thread, where the worker
+runs. Nested limits share the alarm and the earliest deadline wins. The run's error, `RunTooLong`,
+is a `BaseException`, so code that catches `Exception`, such as the feed reader, can't swallow it.
+
 ### Run states
 
 ```mermaid
@@ -151,7 +176,7 @@ stateDiagram-v2
     [*] --> queued: schedule due, Run now, Check postings, or the daily check
     queued --> running: the worker picks it up
     running --> succeeded
-    running --> failed: an error, the 45 minute limit, or a restart
+    running --> failed: an error, a time limit, or being cut off
 ```
 
 Queueing rules:
@@ -520,9 +545,11 @@ jobs point at it.
 | A page with less than 500 characters of text | `unclear`, it probably needs a browser |
 | Anything else | `open` |
 
-Fetching is limited to http and https, at most 6 redirects and 2 MB per page. Before every request,
+Fetching is limited to http and https, at most 6 redirects, 2 MB and 60 seconds per page. Before every request,
 including each redirect, the host name is resolved and refused unless every address is public. That
-rules out private, loopback, link-local and Tailscale (100.64.0.0/10) addresses.
+rules out private, loopback, link-local and Tailscale (100.64.0.0/10) addresses. httpx looks the
+name up again to connect, and a name can answer differently the second time, so httpcore's `trace`
+extension also checks the address each connection reached, before anything is sent on it.
 
 ### Blocked sites
 
@@ -586,6 +613,14 @@ For other sites, a link gets a key if its path has a posting ID after a job page
 ends in a job title on a careers site (`/careers/senior-backend-engineer`), or has a query
 parameter that names a posting, such as `jobId` or `gh_jid`. Trailing `/apply` and `/application`
 are ignored, and sign-in pages never get a key.
+
+Saved links have no tracking parameters: a validator on `Job.url` and `Job.source_url` passes every
+link through `links.clean_link`. It removes `utm_*` and the parameters in `TRACKING`, such as
+`gclid`, `fbclid`, `gh_src` and `lever-source`. `ref`, `source`, `src`, `referer` and `referrer`
+go only when their value has no digits, because some sites use them for a job's reference number.
+The rest of the link is kept as it was. `link_key` ignores these parameters anyway, so cleaning
+never changes which jobs match. Links whose host name can't be looked up, such as
+`https://jobs..acme.com/`, aren't web links: the job form refuses them and the scout skips them.
 
 ## HTTP API
 
@@ -705,9 +740,10 @@ Remove the filter once an upgrade of FastAPI includes the fix.
 | File | Covers |
 |---|---|
 | `test_api.py` | Login, ownership between users, queueing rules, status and posting changes through the API |
-| `test_jobs.py` | Matching, the two-failure rule, timeline status, manual removal, refusing private addresses |
+| `test_jobs.py` | Matching, the two-failure rule, timeline status, manual removal, refusing private addresses, also when a name changes its answer |
 | `test_scout.py` | Saving answers, protecting your fields, rechecks, reopening, schedules and clock changes, plan usage, the strict schema |
-| `test_identity.py`, `test_links.py` | Company, title and link keys |
+| `test_identity.py`, `test_links.py` | Company, title and link keys, removing tracking parameters |
+| `test_time_limits.py` | Time limits: stopping a step, nesting, and a run limit that can't be swallowed |
 | `test_sources.py` | HTML to text, career board links and formats, feed failures and caching, closed notices |
 | `test_blocked_sites.py` | Recognising blocked links, redirects, checks, rechecks, the prompt and Claude's deny rules |
 | `test_importer.py` | The tracker import |

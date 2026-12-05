@@ -26,8 +26,17 @@ export const limitName = (minutes: number | null) => LIMITS[minutes ?? 0] ?? "pl
 
 export const statusOptions = Object.entries(STATUSES).map(([value, label]) => ({ value, label }));
 
+// A day without a time, such as a posting's 2026-12-05, is read as midnight UTC. Shown in local
+// time, that would be the day before for anyone west of UTC.
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 export const formatDate = (value: string | null) =>
-  value ? new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
+  value
+    ? new Date(value).toLocaleDateString(undefined, {
+        dateStyle: "medium",
+        timeZone: DAY.test(value) ? "UTC" : undefined,
+      })
+    : "";
 
 export const formatTime = (value: string | null) =>
   value

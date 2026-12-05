@@ -30,11 +30,16 @@ class ReactApp(StaticFiles):
 
     async def get_response(self, path, scope):
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except HTTPException as e:
             if e.status_code != 404 or path.startswith("api/"):
                 raise
-            return await super().get_response("index.html", scope)
+            response = await super().get_response("index.html", scope)
+        if response.media_type == "text/html":
+            # Checked on every visit, so that a browser never keeps the page from before a rebuild,
+            # which loads the old scripts. Those have new names after every build.
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 static = Path(__file__).parent.parent / "static"

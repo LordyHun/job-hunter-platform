@@ -22,7 +22,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 127 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 153 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -71,6 +71,44 @@ Newest first.
 
 ### 2026-12-05
 
+- **Time limits for whole steps.** httpx's timeouts only limit each wait for data: a test page
+  sending a byte every 3 seconds took 42 seconds with `timeout=20`, and a slower one could hold
+  the single worker for days, blocking every run. A new `time_limits.time_limit` uses the alarm
+  signal: 60 seconds for each page fetch with its redirects, feed and career board, and 90 minutes
+  for a whole run. Nested limits share the alarm, the earliest wins, and the run's `RunTooLong` is
+  a `BaseException`, so the feed reader's `except Exception` can't swallow it. Verified: ruff,
+  mypy and 153 tests pass, each new test fails with its piece undone, and through `worker.tick` a
+  posting check gave up on a page trickling a byte every 2 seconds after 60 seconds and finished
+  with "Unclear: 1.". The 90-minute limit was only tried with a short value in a test.
+- **Three frontend fixes from the review, and page caching.** Job sites opened from the app no
+  longer get its address as the Referer: the source link has `rel="noreferrer"` and the page sets
+  a no-referrer policy. A day without a time, such as a posting date, no longer shows a day early
+  west of UTC. Only a 401 shows the login page; other failures show the error and **Try again**.
+  While testing, a browser kept `index.html` from an earlier build, with its old scripts, because
+  the page had no `Cache-Control`. It now gets `no-cache`, and the hashed scripts are unchanged.
+  Verified: Biome, `tsc`, ruff, mypy and 147 tests pass. `formatDate` was run under Los Angeles,
+  Athens and Auckland time, and on a test copy in the browser: both job links had `noreferrer`,
+  the posting date was right, a stopped database showed the error page, Try again recovered once
+  it was back, logging out showed the login page, and the page answered `no-cache` and a 304.
+- **Tracking parameters, and fixes from a review of the whole project.** Job links and source
+  links are saved without `utm_*`, click ids such as `gclid` and `fbclid`, or job-board source tags
+  such as `gh_src` and `lever-source`, through a validator on `Job`. `ref`, `source` and `src` go
+  only when their value has no digits, as some sites use them for the job's reference. Existing
+  rows aren't rewritten until they are saved again. Three review findings fixed:
+  - A link whose host name can't be looked up (`jobs..acme.com`) raised in the posting check and
+    failed every run. `web_link` now rejects it, so the job form refuses it, the scout skips it
+    and a check calls it unclear.
+  - A name that answered the check with a public address and the connection with a private one
+    got through. httpcore's `trace` extension now checks the address each connection reached,
+    before anything is sent.
+  - A run left "running" by an error while saving how it ended blocked its schedule until a
+    restart. The worker now marks such runs failed at every tick, not only at start.
+
+  Verified on a separate project: ruff, mypy and 146 tests pass, each new test fails with its fix
+  undone, real pages and an http-to-https redirect load through the new check, and in the browser
+  the job form refused a bad link and saved a tracked one cleaned. Open from the review: Claude's
+  WebFetch runs in the worker outside this address check, and two checks close together count as
+  two in a row.
 - **Reopening under a new link, seen working (issue 6).** On a test copy with a made-up company,
   runs went through the worker's own code, with only page fetches and the AI's answer faked. Two
   posting checks removed a job, and a staged scout answer with a new link and the title in another

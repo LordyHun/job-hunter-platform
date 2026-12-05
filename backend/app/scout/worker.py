@@ -14,12 +14,16 @@ from app.scout.results import save_results
 from app.scout.runners import claude, codex
 from app.scout.schedule import ACTIVE, POSTING_CHECK, new_run, next_run
 from app.sources.posting_check import check_postings
+from app.time_limits import RunTooLong, time_limit
 
 log = logging.getLogger("worker")
 
 RUNNERS = {"claude": claude.run, "codex": codex.run}
 WORKER_LOCK = 8_317_001  # any number, as long as nothing else uses it
 POLL_SECONDS = 15
+# For everything a run does, so that nothing can hold up the worker for good. The AI's own
+# limit, 45 minutes, is within it.
+RUN_SECONDS = 90 * 60
 
 
 def queue_due_schedules(db: Session) -> None:
@@ -70,16 +74,17 @@ def execute(db: Session, run: Run) -> None:
     db.commit()
     log.info("Run %s started with %s", run.id, run.provider)
     try:
-        # First, so that the AI only has to recheck the pages this can't read.
-        outcomes = check_postings(db, run.user)
-        run.jobs_removed = outcomes["removed"]
-        if run.provider == POSTING_CHECK:
-            run.jobs_updated = outcomes["still open"]
-            run.summary = " ".join(f"{k.capitalize()}: {n}." for k, n in outcomes.most_common())
-        else:
-            ask_ai(db, run)
+        with time_limit(RUN_SECONDS, RunTooLong(f"Stopped after {RUN_SECONDS // 60} minutes")):
+            # First, so that the AI only has to recheck the pages this can't read.
+            outcomes = check_postings(db, run.user)
+            run.jobs_removed = outcomes["removed"]
+            if run.provider == POSTING_CHECK:
+                run.jobs_updated = outcomes["still open"]
+                run.summary = " ".join(f"{k.capitalize()}: {n}." for k, n in outcomes.most_common())
+            else:
+                ask_ai(db, run)
         run.status = "succeeded"
-    except Exception as e:
+    except (Exception, RunTooLong) as e:
         log.exception("Run %s failed", run.id)
         db.rollback()
         run.status, run.error = "failed", str(e)[:2000]
@@ -90,15 +95,19 @@ def execute(db: Session, run: Run) -> None:
 
 
 def fail_interrupted_runs(db: Session) -> None:
+    """Only this worker runs them, one at a time inside tick, so one still running between ticks
+    was cut off: by a restart, or by an error while saving how it ended. Left running, it would
+    block its schedule and the Check postings button."""
     db.execute(
         update(Run)
         .where(Run.status == "running")
-        .values(status="failed", error="Interrupted by a restart", finished_at=now())
+        .values(status="failed", error="Stopped before it finished", finished_at=now())
     )
     db.commit()
 
 
 def tick(db: Session) -> None:
+    fail_interrupted_runs(db)
     queue_due_schedules(db)
     queue_daily_checks(db)
     run = db.scalar(select(Run).where(Run.status == "queued").order_by(Run.id).limit(1))
@@ -115,8 +124,6 @@ def main() -> None:
             lock.commit()
             time.sleep(30)
         lock.commit()
-        with SessionLocal() as db:
-            fail_interrupted_runs(db)
         log.info("Ready")
         while True:
             lock.scalar(select(1))  # fails if the lock was lost, so that Docker restarts us

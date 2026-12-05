@@ -3,7 +3,6 @@
 import json
 from datetime import date
 from typing import Literal
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
@@ -13,7 +12,7 @@ from app.identity import company_key
 from app.jobs import add_event, find_job, new_job, record_check
 from app.links import link_key
 from app.models import Company, Job, Run, now
-from app.sources import Posting, posting_check
+from app.sources import Posting, posting_check, web_link
 
 # OpenAI's strict mode needs every field to be required, so there are no defaults here:
 # facts that may be unknown are "or null" instead. It also writes fields in this order,
@@ -84,8 +83,7 @@ def save_results(
 
     boards: dict = {}
     for found in _valid(FoundJob, data.get("jobs", []), problems):
-        link = urlsplit(found.url)
-        if link.scheme not in ("http", "https") or not link.hostname:
+        if not web_link(found.url):
             problems.append(f"Skipped {found.company}: not a web link")
         elif company_key(found.company) in excluded:
             problems.append(f"Skipped {found.company}: excluded company")
