@@ -108,7 +108,8 @@ def _read(address: str, read: Callable[[dict], Posting]) -> list[Posting]:
     for job in jobs:
         try:
             posting = read(job)
-        except Exception:  # RemoteOK's first entry is always its terms, not a job
+        except Exception as e:  # RemoteOK's first entry is always its terms, not a job
+            log.debug("Skipped an entry of %s: %r", address, e)
             continue
         if posting.company and posting.title and web_link(posting.url):
             postings.append(posting)
