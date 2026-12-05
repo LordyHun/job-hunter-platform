@@ -37,12 +37,14 @@ flowchart LR
 | `api` | `api` | `alembic upgrade head`, then uvicorn on port 8000 | Published on `127.0.0.1:${PORT:-8000}` only. Healthy once `/api/health` answers |
 | `worker` | `worker` | `python -m app.scout.worker` | Starts after the api is healthy, so migrations have run. Uses public DNS (1.1.1.1, 9.9.9.9) and `init: true`, so stray child processes are reaped |
 | `tests` | `tests` | `pytest` | Only with `--profile tests` or `docker compose run tests` |
+| `frontend-lint` | `frontend-lint` | `npm run lint`, which is Biome | Only with `--profile tests` or `docker compose run frontend-lint` |
 
 The Dockerfile stages:
 
 ```mermaid
 flowchart LR
-    frontend["frontend<br/>node 26, npm ci,<br/>vite build"] --> api
+    source["frontend-source<br/>node 26, npm ci,<br/>frontend code"] --> frontend["frontend<br/>tsc and<br/>vite build"] --> api
+    source --> lint["frontend-lint<br/>runs Biome"]
     aitools["ai-tools<br/>claude-code and codex,<br/>pinned versions"] --> worker
     base["base<br/>python 3.15, uv sync,<br/>backend code"] --> api["api<br/>adds /app/static"]
     base --> worker["worker<br/>adds node and the CLIs"]

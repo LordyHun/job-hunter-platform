@@ -200,7 +200,10 @@ function AddEvent({ jobId }: { jobId: number }) {
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
-          const { type, when, note } = Object.fromEntries(new FormData(form)) as Record<string, string>;
+          const { type, when, note } = Object.fromEntries(new FormData(form)) as Record<
+            string,
+            string
+          >;
           const occurred_at = when ? new Date(when).toISOString() : null;
           send.mutate(
             { path: `/jobs/${jobId}/events`, body: { type, occurred_at, note } },
@@ -243,7 +246,9 @@ function EventBody({ jobId, event }: { jobId: number; event: JobEvent }) {
         <CloseButton
           size="sm"
           aria-label="Delete this entry"
-          onClick={() => send.mutate({ path: `/jobs/${jobId}/events/${event.id}`, method: "DELETE" })}
+          onClick={() =>
+            send.mutate({ path: `/jobs/${jobId}/events/${event.id}`, method: "DELETE" })
+          }
         />
       )}
     </Group>

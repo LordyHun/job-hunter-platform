@@ -34,6 +34,9 @@ jobs:
       - name: Test
         run: docker compose run --rm tests
 
+      - name: Lint the frontend
+        run: docker compose run --rm --build frontend-lint
+
   start:
     name: Build and start the app
     runs-on: ubuntu-26.04-arm

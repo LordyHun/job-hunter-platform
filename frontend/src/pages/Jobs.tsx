@@ -117,8 +117,7 @@ export function Jobs() {
   const [adding, modal] = useDisclosure();
 
   const matching = jobs.filter(
-    (j) =>
-      VIEWS[view](j) && `${j.company} ${j.title}`.toLowerCase().includes(search.toLowerCase()),
+    (j) => VIEWS[view](j) && `${j.company} ${j.title}`.toLowerCase().includes(search.toLowerCase()),
   );
   const shown = sorted(matching, sort.column, sort.descending);
 

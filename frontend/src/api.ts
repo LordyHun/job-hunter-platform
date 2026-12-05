@@ -131,7 +131,14 @@ export const useRuns = () =>
 
 export function useSend<T = unknown>() {
   return useMutation({
-    mutationFn: ({ path, method = "POST", body }: { path: string; method?: string; body?: unknown }) =>
-      request<T>(path, method, body),
+    mutationFn: ({
+      path,
+      method = "POST",
+      body,
+    }: {
+      path: string;
+      method?: string;
+      body?: unknown;
+    }) => request<T>(path, method, body),
   });
 }

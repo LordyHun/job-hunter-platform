@@ -49,7 +49,9 @@ function CompanyTable(props: { title: string; about: string; companies: Company[
                 <Button
                   size="xs"
                   variant="subtle"
-                  onClick={() => send.mutate({ path: `/companies/${company.id}`, method: "DELETE" })}
+                  onClick={() =>
+                    send.mutate({ path: `/companies/${company.id}`, method: "DELETE" })
+                  }
                 >
                   Remove
                 </Button>
