@@ -130,7 +130,8 @@ def test_reads_boards(web, kind):
     [role] = read_board(kind, "bakery", "Bakery")
     assert (role.source, role.company, role.title) == ("Bakery careers", "Bakery", "Baker")
     assert (role.location, role.description) == ("Athens; Lisbon; Remote", "Knead dough")
-    assert role.published_at.date() == NOON.date() and role.published_at.tzinfo
+    assert role.published_at.date() == NOON.date()
+    assert role.published_at.tzinfo
     assert posting_from_url(role.url) == (kind, "bakery", role.board_id)
     if kind != "workable":  # publishes no pay
         assert role.salary in ("€30K - €40K", "EUR 30,000 - 40,000")
@@ -200,7 +201,7 @@ def test_feeds_are_asked_again_after_six_hours(web, monkeypatch):
     "text",
     [
         "Sorry, this position has been filled.",
-        "The job you’re looking for is no longer available",
+        "The job you’re looking for is no longer available",  # noqa: RUF001
         "Head Baker Athens No longer accepting applications Similar roles",
         "We are no longer taking applicants for this role.",
         "Applications for this role are now closed.",

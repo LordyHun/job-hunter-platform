@@ -71,6 +71,12 @@ Newest first.
 
 ### 2026-12-05
 
+- **More ruff rules (issue 10).** Added `ASYNC`, `C4`, `C901`, `DTZ`, `FURB`, `G`, `LOG`, `PERF`,
+  `PIE`, `PT`, `PTH`, `RET`, `RUF`, `S` and `SIM`, with `S101` ignored in tests. Fixed the ten
+  findings. Three are `noqa` comments: two curly apostrophes that are meant (`RUF001`) and the
+  AI tools' `Popen`, which gets a list of arguments and no shell (`S603`). A skipped feed entry is
+  now logged at debug level, and the import's fallback date says it is UTC, as it already was in
+  the containers. Verified on a separate project: lint, format check and 127 tests pass.
 - **Test warnings (issue 14).** Added `httpx2` to the dev dependencies, which Starlette's test
   client asks for. The app still uses `httpx`. FastAPI 0.165.1, the latest release, imports the
   deprecated `opentelemetry._logs`. FastAPI fixed that on its main branch on 2026-12-05 (pull

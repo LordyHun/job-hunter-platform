@@ -30,7 +30,8 @@ ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 )
 def test_links_to_one_posting_match(links):
     keys = {link_key(link) for link in links}
-    assert len(keys) == 1 and None not in keys
+    assert len(keys) == 1
+    assert None not in keys
 
 
 @pytest.mark.parametrize(

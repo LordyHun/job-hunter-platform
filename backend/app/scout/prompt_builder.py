@@ -1,4 +1,5 @@
 import json
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import islice
@@ -157,10 +158,9 @@ def _new_postings(
     postings = []
     for company in companies:
         if company.board_kind and not company.excluded:
-            try:
+            # A board that is down or gone is skipped; the others still count.
+            with suppress(httpx.HTTPError, KeyError, ValueError):
                 postings += read_board(company.board_kind, company.board_slug, company.name)
-            except httpx.HTTPError, KeyError, ValueError:
-                pass  # this board is down or gone; the others still count
     postings += read_feeds(keywords)
 
     excluded = {c.name_key for c in companies if c.excluded}

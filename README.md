@@ -94,6 +94,12 @@ Run the tests, which use their own empty database:
 docker compose run --rm --build tests
 ```
 
+Lint the backend with ruff, whose rules are in `backend/pyproject.toml`:
+
+```bash
+docker compose run --rm --build tests sh -c "ruff check . && ruff format --check ."
+```
+
 On pushes to `main` and on pull requests, [GitHub Actions](.github/workflows/ci.yml) runs the lint
 and the tests, builds the images and checks that the app starts. It runs on arm64, like the Pi, and
 needs no secrets.

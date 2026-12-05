@@ -4,7 +4,7 @@ import os
 import signal
 import subprocess
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 TIMEOUT_SECONDS = 45 * 60
 
@@ -18,7 +18,8 @@ def start_tool(
     args: list[str], folder: str, env: dict[str, str]
 ) -> Iterator[subprocess.Popen[str]]:
     """Runs in an empty folder and sees only `env`, so no other secrets can leak."""
-    process = subprocess.Popen(
+    # No shell: the runners pass a list of arguments, and the prompt goes in on stdin.
+    process = subprocess.Popen(  # noqa: S603
         args,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -31,10 +32,8 @@ def start_tool(
     try:
         yield process
     finally:
-        try:
+        with suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGKILL)  # including anything it started
-        except ProcessLookupError:
-            pass
         process.wait()
 
 

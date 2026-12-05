@@ -1,7 +1,7 @@
 import re
 
 JOB = r"\b(?:applications|job|listing|position|posting|requisition|role|vacancy|this opportunity)"
-SEEN = r"(?: you(?:['’]re| are| were)? (?:looking for|trying to \w+|requested|selected))?"
+SEEN = r"(?: you(?:['’]re| are| were)? (?:looking for|trying to \w+|requested|selected))?"  # noqa: RUF001
 TAKING = r"(?:accepting|considering|receiving|reviewing|taking)"
 NOTICES = re.compile(
     "|".join(

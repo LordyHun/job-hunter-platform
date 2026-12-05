@@ -120,7 +120,7 @@ def import_tracker(db: Session, user: User, path: Path) -> Iterable[str]:
 def job_from_row(user: User, row: dict):
     checked = to_date(row["Last Checked Date"])
     applied = to_date(row["Applied Date"])
-    earliest = min(filter(None, [applied, checked]), default=date.today())
+    earliest = min(filter(None, [applied, checked]), default=datetime.now(UTC).date())
     found = to_date(row["First Found Date"]) or earliest
     posting = str(row["Posting Status"] or "").lower()
     removed = posting.startswith(("closed", "removed"))

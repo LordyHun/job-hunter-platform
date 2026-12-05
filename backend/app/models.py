@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from typing import ClassVar
 
 from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -10,7 +11,7 @@ def now() -> datetime:
 
 
 class Base(DeclarativeBase):
-    type_annotation_map = {datetime: DateTime(timezone=True), dict: JSONB}
+    type_annotation_map: ClassVar = {datetime: DateTime(timezone=True), dict: JSONB}
 
 
 class User(Base):
