@@ -114,9 +114,9 @@ docker compose run --rm --build frontend-lint
 
 After `npm install` in `frontend/`, `npm run format` there applies the formatting and the safe fixes.
 
-On pushes to `main` and on pull requests, [GitHub Actions](.github/workflows/ci.yml) runs the lint
-and the tests, builds the images and checks that the app starts. It runs on arm64, like the Pi, and
-needs no secrets.
+On pushes to `main` and on pull requests, [GitHub Actions](.github/workflows/ci.yml) runs these
+checks and the tests, builds the images and checks that the app starts. It runs on arm64, like the
+Pi, and needs no secrets.
 
 For live frontend changes, run `npm install` and `npm run dev` in `frontend/` while the containers
 are up. After changing `backend/app/models.py`, create a migration:

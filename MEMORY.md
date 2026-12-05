@@ -22,8 +22,9 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 127 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on GitHub. Each
-feature was also tried in the browser on a separate test copy. The owner's install runs on a Mac.
+**Verified:** 127 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
+runs on a Mac.
 
 **Plan:** the milestones and issues of the GitHub repository. Close or update an issue when the work
 on it changes.
@@ -36,7 +37,6 @@ on it changes.
   `claude setup-token` logins.
 - Whether the AIs stay off the blocked sites. Claude's deny rules were written from its docs and
   have only been tested as command-line arguments.
-- Reopening a removed job under a new link is covered by tests only.
 - The work-log Stop hook has only been pipe-tested. It loads in Claude Code sessions started after
   2026-12-05. The first such session should confirm that it asks for a log entry after changing
   files.
@@ -71,6 +71,14 @@ Newest first.
 
 ### 2026-12-05
 
+- **Reopening under a new link, seen working (issue 6).** On a test copy with a made-up company,
+  runs went through the worker's own code, with only page fetches and the AI's answer faked. Two
+  posting checks removed a job, and a staged scout answer with a new link and the title in another
+  case reopened it: same job, new link, "Posting reopened" by the scout on its timeline, and the
+  status, notes and follow-up date set in the browser unchanged. A job marked removed by hand
+  stayed removed, with the reason on the run. A reworded title ("Sr." for "Senior") was saved as
+  a second job, as the duplicate rules say. Added that to `docs/how-it-works.md`. Not seen with a
+  real AI run.
 - **mypy (issue 13).** mypy 2.4.1 checks the backend, its tests and the migrations, in CI too, with
   the Pydantic plugin, `check_untyped_defs`, `strict_equality`, `warn_unreachable` and the other
   warnings in `pyproject.toml`. Added stubs for croniter and openpyxl. Fixed 25 findings with
