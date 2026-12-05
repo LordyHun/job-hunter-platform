@@ -4,6 +4,14 @@ import tempfile
 
 from app.scout.results import SCHEMA
 from app.scout.runners import RunnerError, failure, run_tool
+from app.sources.blocked_sites import BLOCKED_DOMAINS
+
+# A rule for a domain doesn't cover its subdomains, so each needs two.
+DENIED = ",".join(
+    f"WebFetch(domain:{pattern})"
+    for domain in BLOCKED_DOMAINS
+    for pattern in (domain, f"*.{domain}")
+)
 
 
 def run(prompt: str, model: str | None) -> str:
@@ -16,6 +24,7 @@ def run(prompt: str, model: str | None) -> str:
         "--json-schema", SCHEMA,
         "--tools", "WebSearch,WebFetch",
         "--allowedTools", "WebSearch,WebFetch",
+        "--disallowedTools", DENIED,
         "--permission-mode", "dontAsk",
         "--strict-mcp-config",
         "--setting-sources", "",

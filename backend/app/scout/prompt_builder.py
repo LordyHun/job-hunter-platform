@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import islice
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -11,6 +12,7 @@ from app.identity import company_key
 from app.jobs import find_job
 from app.models import Company, Job, Run, now
 from app.sources import Posting
+from app.sources.blocked_sites import BLOCKED_DOMAINS, is_blocked
 from app.sources.career_boards import read_board
 from app.sources.feeds import read_feeds
 
@@ -32,6 +34,8 @@ criteria above, and judge the listed new_postings by the same criteria.
 
 - Return only roles that meet the criteria. Returning none is a fine result.
 - Open the employer's own page for each role to confirm it is open, and return that link.
+- Never open pages on {blocked}, because their terms forbid automated access. \
+Find the employer's own posting instead, or leave the role out.
 - Never guess. Use null for anything you could not verify.
 - Never return a role from excluded_companies. Return one from known_jobs only if something \
 important changed, such as pay now being published.
@@ -87,6 +91,7 @@ def build_prompt(db: Session, run: Run) -> Brief:
 
     text = TEMPLATE.format(
         body=prompt.body.strip(),
+        blocked=f"{', '.join(BLOCKED_DOMAINS[:-1])} or {BLOCKED_DOMAINS[-1]}",
         profile=user.profile.strip() or "Nothing provided.",
         today=now().astimezone(ZoneInfo(user.timezone)).date(),
         timezone=user.timezone,
@@ -129,23 +134,21 @@ def _search_window_start(db: Session, run: Run) -> datetime:
 
 def _jobs_to_recheck(db: Session, run: Run) -> list[Job]:
     """Jobs whose pages the check at the start of this run could not read."""
-    return list(
-        db.scalars(
-            select(Job)
-            .where(
-                Job.user_id == run.user_id,
-                Job.posting_status != "removed",
-                Job.url.is_not(None),
-                or_(
-                    Job.last_checked_at.is_(None),
-                    Job.last_checked_at < now() - timedelta(days=7),
-                    and_(Job.failed_checks > 0, Job.last_checked_at < run.started_at),
-                ),
-            )
-            .order_by(Job.failed_checks.desc(), Job.last_checked_at.asc().nulls_first())
-            .limit(MAX_RECHECKS)
+    unread = db.scalars(
+        select(Job)
+        .where(
+            Job.user_id == run.user_id,
+            Job.posting_status != "removed",
+            Job.url.is_not(None),
+            or_(
+                Job.last_checked_at.is_(None),
+                Job.last_checked_at < now() - timedelta(days=7),
+                and_(Job.failed_checks > 0, Job.last_checked_at < run.started_at),
+            ),
         )
+        .order_by(Job.failed_checks.desc(), Job.last_checked_at.asc().nulls_first())
     )
+    return list(islice((job for job in unread if not is_blocked(job.url)), MAX_RECHECKS))
 
 
 def _new_postings(
