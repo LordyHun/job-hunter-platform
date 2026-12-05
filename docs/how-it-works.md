@@ -214,7 +214,9 @@ stateDiagram-v2
   job. In between, the job shows the orange "not found once" label.
 - **One open result reopens it.** Removed jobs are checked too, and a job found open again gets
   "Posting reopened" on its timeline. A scout run that finds the role under a new link reopens the
-  existing job with that link instead of adding a second one.
+  existing job with that link instead of adding a second one. That needs the same title, or the
+  same posting ID in the link (see [How duplicates are spotted](#how-duplicates-are-spotted)).
+  A reworded title with a new ID is saved as a new job.
 - **Your word is final.** Some postings can't be judged by code, such as a page that stays up after
   the company has shut down. **Mark as removed** on the job page takes an optional reason. Checks
   and scout runs then leave the job alone until you click **Mark as open**.
