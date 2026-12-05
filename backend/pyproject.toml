@@ -18,7 +18,8 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=9.2", "ruff>=0.17"]
+# httpx2 is what Starlette's test client wants. The app itself uses httpx.
+dev = ["httpx2>=2.18", "pytest>=9.2", "ruff>=0.17"]
 
 [tool.uv]
 package = false
@@ -34,3 +35,8 @@ ignore = ["B008"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+filterwarnings = [
+    # FastAPI 0.165.1 imports OpenTelemetry's old module name. Its fix (pull request 16881 in
+    # fastapi/fastapi) isn't in a release yet. Remove this line once an upgrade includes it.
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning:fastapi.telemetry",
+]

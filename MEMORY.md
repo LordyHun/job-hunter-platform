@@ -71,6 +71,12 @@ Newest first.
 
 ### 2026-12-05
 
+- **Test warnings (issue 14).** Added `httpx2` to the dev dependencies, which Starlette's test
+  client asks for. The app still uses `httpx`. FastAPI 0.165.1, the latest release, imports the
+  deprecated `opentelemetry._logs`. FastAPI fixed that on its main branch on 2026-12-05 (pull
+  request 16881 there) but hasn't released it, so `pyproject.toml` filters that one warning.
+  Verified on a separate project: 127 tests pass with no warnings, and with the filter cleared only
+  that warning comes back. Open: remove the filter after the FastAPI upgrade that has the fix.
 - **Migration check (issue 8).** A new test, `tests/test_migrations.py`, runs `alembic check` on the
   empty database the tests migrate, so CI fails when a model changes without a migration. A test
   rather than a CI step, so it also runs locally and never touches a real database. Verified on a
