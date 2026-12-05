@@ -61,8 +61,8 @@ The Jobs page has four views:
    feed's page as their source.
 3. **Career boards** of companies you watch, on Ashby, Greenhouse, Lever or Workable. Every open
    role on the board is read.
-4. **By hand**, with **Add job** on the Jobs page. The link is optional. Use this for LinkedIn, which
-   the app doesn't search because LinkedIn's terms forbid automated access.
+4. **By hand**, with **Add job** on the Jobs page. The link is optional. Use this for LinkedIn and
+   levels.fyi, which the app doesn't search because their terms forbid automated access.
 5. **The old tracker**, imported once from Excel (see [Importing the old tracker](#importing-the-old-tracker)).
 
 Postings from feeds and boards are only passed to the AI if they:
@@ -110,7 +110,7 @@ The prompt is built from your own text plus sections the app adds:
 |---|---|
 | Your prompt | The text from the Prompts page |
 | About the candidate | Your profile text |
-| How to work | Today's date, the search window, and rules: return only roles that fit, confirm each on the employer's own page, use null for anything unverified |
+| How to work | Today's date, the search window, and rules: return only roles that fit, confirm each on the employer's own page, never open LinkedIn or levels.fyi, use null for anything unverified |
 | `excluded_companies` | Companies you excluded |
 | `known_jobs` | Your 150 newest jobs, so the AI doesn't return them again. Jobs a check removed are left out, so a role advertised again can be found |
 | `jobs_to_recheck` | Up to 10 jobs whose pages the free check couldn't read |
@@ -150,6 +150,10 @@ doesn't use AI, so it costs nothing from your plan. A check runs:
 - at the start of every scout run,
 - when you click **Check postings**, unless another run is queued or running, and
 - automatically, if no check has happened for 24 hours.
+
+It never opens LinkedIn or levels.fyi links. Jobs with such a link are counted as "not checked" and
+keep their status, so use the posting buttons for them. A link that only redirects to one of those
+sites counts as unclear.
 
 ### How one posting is judged
 
@@ -283,6 +287,9 @@ limit and a weekly or monthly one, the longer one is shown. Claude logins made w
 
 - **The AI tools can only search the web and read pages.** They have no shell, files, plugins or
   connected apps. They run in an empty temporary folder and see only their own login.
+- **Some sites are never opened.** LinkedIn's and levels.fyi's terms forbid automated access. The
+  app doesn't open their pages, and the AI is told not to. Claude is also denied fetching them, while
+  Codex has no setting for blocking a site. Either AI may still see them in its web search results.
 - **Web pages can't reach your home network.** The worker uses public DNS, and posting checks
   refuse links to private, local or Tailscale addresses, including after a redirect.
 - **The app is only reachable from your own devices.** It listens on the Pi itself, and

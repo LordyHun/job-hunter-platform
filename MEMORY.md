@@ -22,8 +22,11 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: lint, tests, image build and a start-up check on arm64. No
   deployment step.
 
-**Verified:** 110 backend tests, ruff and the TypeScript check pass. Each feature was also tried in
-the browser on a separate test copy. The owner's install runs on a Mac.
+**Verified:** 126 backend tests, ruff and the TypeScript check pass, and CI passes on GitHub. Each
+feature was also tried in the browser on a separate test copy. The owner's install runs on a Mac.
+
+**Plan:** the milestones and issues of the GitHub repository. Close or update an issue when the work
+on it changes.
 
 **Not done or not tested yet**
 
@@ -31,12 +34,15 @@ the browser on a separate test copy. The owner's install runs on a Mac.
   size.
 - A real Claude run: no Claude token is set up yet. Claude's plan limits can't be read with
   `claude setup-token` logins.
+- Whether the AIs stay off the blocked sites. Claude's deny rules were written from its docs and
+  have only been tested as command-line arguments.
 - Reopening a removed job under a new link is covered by tests only.
 - The work-log Stop hook has only been pipe-tested. It loads in Claude Code sessions started after
   2026-12-05. The first such session should confirm that it asks for a log entry after changing
   files.
 
-**Known limits:** LinkedIn isn't searched, because its terms forbid it. Pages that need a real
+**Known limits:** LinkedIn and levels.fyi aren't searched or checked, because their terms forbid
+automated access. Codex has no setting to block them, so ChatGPT is only told. Pages that need a real
 browser are left for the AI. One user until API keys are supported.
 
 ## Decisions
@@ -49,7 +55,8 @@ browser are left for the AI. One user until API keys are supported.
   fallback.
 - One user for now: the providers' terms don't allow running other people's searches on one login.
 - Reachable only over Tailscale, so a simple username and password login is enough.
-- LinkedIn jobs are added by hand. Reading LinkedIn's job-alert emails is an idea for later.
+- LinkedIn and levels.fyi jobs are added by hand. Sites whose terms forbid automated access go in
+  `backend/app/sources/blocked_sites.py`. Reading LinkedIn's job-alert emails is an idea for later.
 - remote-ledger (github.com/dark-matter08/remote-ledger) was one of the inspirations, and one of the
   projects checked out before work started. Inspirations are credited in the README, and their code
   isn't copied or ported.
@@ -64,6 +71,16 @@ Newest first.
 
 ### 2026-12-05
 
+- **Blocked sites.** The app no longer opens LinkedIn or levels.fyi pages, because their terms
+  forbid automated access, and levels.fyi's name AI agents. Posting checks skip their links ("Not
+  checked: 2."), redirects to them aren't followed, they aren't sent to the AI to recheck, the
+  prompt tells the AI to find the employer's own posting, and Claude gets `WebFetch` deny rules.
+  Verified: lint and 126 tests on a separate project. Not tried: a real AI run or the UI.
+  Open: searching both sites by hand from the app is issue 20, in the Later milestone.
+  LinkedIn's User Agreement restricts deep links without its consent (read in a third-party copy
+  dated 2025-11-03). No such clause was in the part of levels.fyi's terms that was read in full.
+- **Plan on GitHub.** Posted 4 milestones and 19 issues covering the Pi, what isn't tested, code
+  checks and later ideas. Checked on GitHub that every issue has a milestone.
 - **First commit of the app.** Committed to `main` after the personal-data check and a `gitleaks`
   scan of the files found nothing.
 - **Postgres 19.** `postgres:19-trixie`, with a new volume, `pgdata`, mounted at

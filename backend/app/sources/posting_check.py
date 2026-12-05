@@ -13,6 +13,7 @@ from app.jobs import CheckResult, record_check
 from app.links import link_key
 from app.models import Job, User, now
 from app.sources import HEADERS, Posting, plain_text
+from app.sources.blocked_sites import is_blocked
 from app.sources.career_boards import posting_from_url, read_board
 from app.sources.closed_notice import says_closed
 
@@ -21,6 +22,10 @@ OUTCOMES = {"open": "still open", "removed": "not found once", "unclear": "uncle
 
 
 class UnsafeUrl(Exception):
+    pass
+
+
+class BlockedSite(UnsafeUrl):
     pass
 
 
@@ -38,6 +43,8 @@ def fetch_public_page(url: str) -> tuple[int, str, str]:
     """Returns the status, final address and text of a page."""
     with httpx.Client(headers=HEADERS, timeout=20) as client:
         for _ in range(6):
+            if is_blocked(url):  # inside the loop, so that redirects are covered too
+                raise BlockedSite(url)
             _require_public(url)
             with client.stream("GET", url) as response:
                 if response.is_redirect:
@@ -98,6 +105,9 @@ def check_postings(db: Session, user: User) -> Counter[str]:
     boards: dict = {}
     outcomes: Counter[str] = Counter()
     for job in jobs:
+        if is_blocked(job.url):
+            outcomes["not checked"] += 1
+            continue
         was_removed = job.posting_status == "removed"
         result = check_posting(job.url, boards)
         record_check(job, result, "posting check")

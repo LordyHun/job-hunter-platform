@@ -492,6 +492,7 @@ off Claude's auto-update. The whole process group is killed when they finish or 
 |---|---|---|
 | Login | `CLAUDE_CODE_OAUTH_TOKEN` | `auth.json` in `CODEX_HOME` |
 | Tools | `--tools WebSearch,WebFetch`, the same in `--allowedTools`, `--permission-mode dontAsk` | `--sandbox read-only`, live web search, and `--disable` for shell, apps, plugins, browser and computer use, image tools, hooks and multi-agent |
+| [Blocked sites](#blocked-sites) | `--disallowedTools` with a `WebFetch(domain:...)` rule for each domain and its subdomains | no setting for this, so only the prompt says it |
 | Isolation | `--strict-mcp-config`, `--setting-sources ""`, `--no-session-persistence`, auto-update off | `--ephemeral`, `--ignore-user-config`, `--skip-git-repo-check` |
 | Answer format | `--output-format json --json-schema <schema>` | `--output-schema <file> --output-last-message <file>` |
 | Model | `--model`, if the schedule names one | `--model`, if the schedule names one |
@@ -501,14 +502,15 @@ Model names that start with `-` are refused by the API, so a model name can't be
 ## Posting checks
 
 `check_postings` in `backend/app/sources/posting_check.py` checks every job of a user that has a
-link and isn't `removed_by_user`, including removed ones. Each career board is read once per round,
-however many jobs point at it.
+link and isn't `removed_by_user`, including removed ones. Links to [blocked sites](#blocked-sites)
+are skipped and counted as `not checked`. Each career board is read once per round, however many
+jobs point at it.
 
 | Link | Result |
 |---|---|
 | A posting on a supported career board | `open` if the board's API lists its ID, `removed` if not, `unclear` if the board can't be read |
 | Any other page, status 404 or 410 | `removed` |
-| Any other status of 400 or more, a network error, or an unsafe address | `unclear` |
+| Any other status of 400 or more, a network error, an unsafe address, or a redirect to a blocked site | `unclear` |
 | A page whose text says the job is closed | `removed` |
 | A posting link that redirects to a page that isn't a posting | `unclear` |
 | A page with less than 500 characters of text | `unclear`, it probably needs a browser |
@@ -517,6 +519,19 @@ however many jobs point at it.
 Fetching is limited to http and https, at most 6 redirects and 2 MB per page. Before every request,
 including each redirect, the host name is resolved and refused unless every address is public. That
 rules out private, loopback, link-local and Tailscale (100.64.0.0/10) addresses.
+
+### Blocked sites
+
+`BLOCKED_DOMAINS` in `backend/app/sources/blocked_sites.py` lists sites whose terms forbid automated
+access: `linkedin.com`, its short links on `lnkd.in`, and `levels.fyi`, with their subdomains. It's
+used by:
+
+- `fetch_public_page`, before every request, including each redirect,
+- `check_postings` and the choice of jobs to recheck, which leave such links out,
+- the prompt, which tells the AI not to open them, and
+- the Claude runner's deny rules.
+
+A job with such a link keeps it. If a scout returns one, the job is saved without a check.
 
 ### Recording a result
 
@@ -538,7 +553,7 @@ rules out private, loopback, link-local and Tailscale (100.64.0.0/10) addresses.
 
 Up to 10 jobs that have a link, aren't removed, and were never checked, were last checked more than
 7 days ago, or failed once and weren't checked by this run's own posting check. Those that failed
-once come first, then the ones checked longest ago.
+once come first, then the ones checked longest ago. Links to blocked sites are left out.
 
 ## Matching
 
@@ -684,4 +699,5 @@ AI runners, page checks and feeds are replaced with fakes.
 | `test_scout.py` | Saving answers, protecting your fields, rechecks, reopening, schedules and clock changes, plan usage, the strict schema |
 | `test_identity.py`, `test_links.py` | Company, title and link keys |
 | `test_sources.py` | HTML to text, career board links and formats, feed failures and caching, closed notices |
+| `test_blocked_sites.py` | Recognising blocked links, redirects, checks, rechecks, the prompt and Claude's deny rules |
 | `test_importer.py` | The tracker import |
