@@ -331,7 +331,9 @@ Alembic migrations live in `backend/migrations/versions/`, and the api applies t
 | `e15d3a86c7b2` | `20261204_removed_jobs.py` | `runs.jobs_removed` |
 | `3b9d51f0c8a4` | `20261205_removed_by_user.py` | `jobs.removed_by_user` |
 
-The README shows how to generate a new one after changing `models.py`.
+The README shows how to generate a new one after changing `models.py`. A test runs `alembic check`
+after upgrading an empty database, so a model change without its migration fails CI. Alembic
+doesn't compare server defaults or the condition of a partial index, so check those by hand.
 
 ## Data formats
 
@@ -701,3 +703,4 @@ AI runners, page checks and feeds are replaced with fakes.
 | `test_sources.py` | HTML to text, career board links and formats, feed failures and caching, closed notices |
 | `test_blocked_sites.py` | Recognising blocked links, redirects, checks, rechecks, the prompt and Claude's deny rules |
 | `test_importer.py` | The tracker import |
+| `test_migrations.py` | The migrations match the models |

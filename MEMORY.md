@@ -22,7 +22,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: lint, tests, image build and a start-up check on arm64. No
   deployment step.
 
-**Verified:** 126 backend tests, ruff and the TypeScript check pass, and CI passes on GitHub. Each
+**Verified:** 127 backend tests, ruff and the TypeScript check pass, and CI passes on GitHub. Each
 feature was also tried in the browser on a separate test copy. The owner's install runs on a Mac.
 
 **Plan:** the milestones and issues of the GitHub repository. Close or update an issue when the work
@@ -71,6 +71,13 @@ Newest first.
 
 ### 2026-12-05
 
+- **Migration check (issue 8).** A new test, `tests/test_migrations.py`, runs `alembic check` on the
+  empty database the tests migrate, so CI fails when a model changes without a migration. A test
+  rather than a CI step, so it also runs locally and never touches a real database. Verified on a
+  separate project: 127 tests pass, and the new one failed for an added column, a column made
+  required, a new table, a dropped unique constraint, a changed type and a changed `ondelete`.
+  Alembic let a changed partial-index condition and an added server default through. Not seen
+  failing on GitHub.
 - **Blocked sites.** The app no longer opens LinkedIn or levels.fyi pages, because their terms
   forbid automated access, and levels.fyi's name AI agents. Posting checks skip their links ("Not
   checked: 2."), redirects to them aren't followed, they aren't sent to the AI to recheck, the
