@@ -71,6 +71,12 @@ Newest first.
 
 ### 2026-12-05
 
+- **Stricter TypeScript (issue 11).** Turned on `noUncheckedIndexedAccess`, `noUnusedParameters`,
+  `noImplicitReturns`, `noFallthroughCasesInSwitch` and `noImplicitOverride`. Only the first
+  found anything: seven errors, fixed on the Jobs and Schedules pages without non-null assertions.
+  Verified: `npx tsc --noEmit`, the image's `npm run build`, and in the browser on a test copy
+  with made-up jobs: the four views, sorting, an unknown stored sort column and the schedule
+  form's timing.
 - **More ruff rules (issue 10).** Added `ASYNC`, `C4`, `C901`, `DTZ`, `FURB`, `G`, `LOG`, `PERF`,
   `PIE`, `PT`, `PTH`, `RET`, `RUF`, `S` and `SIM`, with `S101` ignored in tests. Fixed the ten
   findings. Three are `noqa` comments: two curly apostrophes that are meant (`RUF001`) and the

@@ -17,8 +17,9 @@ import { type Prompt, type Schedule, useApi, useSend } from "../api";
 import { formatTime, PROVIDERS } from "../labels";
 
 // Off the hour, because the job feeds ask for that.
+const DAILY = "17 8 * * *";
 const TIMINGS = [
-  { value: "17 8 * * *", label: "Every day at 08:17" },
+  { value: DAILY, label: "Every day at 08:17" },
   { value: "17 8 * * 1-5", label: "Weekdays at 08:17" },
   { value: "17 8,18 * * *", label: "Every day at 08:17 and 18:17" },
   { value: "17 8 * * 1", label: "Mondays at 08:17" },
@@ -108,7 +109,7 @@ function ScheduleForm({
 }) {
   const send = useSend();
   const preset = TIMINGS.find((t) => t.value === schedule?.cron)?.value;
-  const [timing, setTiming] = useState(schedule ? (preset ?? "custom") : TIMINGS[0].value);
+  const [timing, setTiming] = useState(schedule ? (preset ?? "custom") : DAILY);
   const path = schedule ? `/schedules/${schedule.id}` : "/schedules";
 
   return (

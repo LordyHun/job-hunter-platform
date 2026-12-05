@@ -21,15 +21,18 @@ import { formatDate, STATUSES, statusOptions } from "../labels";
 import { RunScout } from "../RunScout";
 
 const IN_PROGRESS = ["applied", "screening", "interviewing", "offer"];
-const VIEWS: Record<string, (job: Job) => boolean> = {
-  "To review": (j) =>
-    ["new", "interested"].includes(j.application_status) &&
-    j.posting_status !== "removed" &&
-    !j.company_excluded,
-  "In progress": (j) => IN_PROGRESS.includes(j.application_status),
-  Closed: (j) => !VIEWS["To review"](j) && !VIEWS["In progress"](j),
+const toReview = (j: Job) =>
+  ["new", "interested"].includes(j.application_status) &&
+  j.posting_status !== "removed" &&
+  !j.company_excluded;
+const inProgress = (j: Job) => IN_PROGRESS.includes(j.application_status);
+const VIEWS = {
+  "To review": toReview,
+  "In progress": inProgress,
+  Closed: (j: Job) => !toReview(j) && !inProgress(j),
   All: () => true,
-};
+} satisfies Record<string, (job: Job) => boolean>;
+type View = keyof typeof VIEWS;
 
 const POSTING_COLORS = {
   open: "green",
@@ -47,8 +50,9 @@ const postingLabel = (job: Job): keyof typeof POSTING_COLORS => {
 };
 
 type Column = { sortBy?: (job: Job) => string | number | null; highestFirst?: boolean };
+const byFit = (job: Job) => job.fit_score;
 const COLUMNS: Record<string, Column> = {
-  Fit: { sortBy: (j) => j.fit_score, highestFirst: true },
+  Fit: { sortBy: byFit, highestFirst: true },
   Job: { sortBy: (j) => j.company.toLowerCase() },
   Pay: {}, // free text, so it has no useful order
   Posting: { sortBy: (j) => Object.keys(POSTING_COLORS).indexOf(postingLabel(j)) },
@@ -57,7 +61,7 @@ const COLUMNS: Record<string, Column> = {
 };
 
 function sorted(jobs: Job[], column: string, descending: boolean) {
-  const value = COLUMNS[column]?.sortBy ?? COLUMNS.Fit.sortBy!;
+  const value = COLUMNS[column]?.sortBy ?? byFit;
   return jobs.toSorted((a, b) => {
     const [x, y] = [value(a), value(b)];
     if (x === y) return 0;
@@ -103,7 +107,7 @@ export function StatusSelect({ job }: { job: Job }) {
 
 export function Jobs() {
   const { data: jobs = [] } = useApi<Job[]>("/jobs");
-  const [view, setView] = useState("To review");
+  const [view, setView] = useState<View>("To review");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useLocalStorage({
     key: "jobs-sort",
@@ -122,7 +126,7 @@ export function Jobs() {
     <Stack>
       <RunScout />
       <Group>
-        <SegmentedControl data={Object.keys(VIEWS)} value={view} onChange={setView} />
+        <SegmentedControl data={Object.keys(VIEWS) as View[]} value={view} onChange={setView} />
         <TextInput
           aria-label="Search"
           placeholder="Search company or title"
