@@ -105,6 +105,8 @@ are up. After changing `backend/app/models.py`, create a migration:
 docker compose run --rm --build -v "$PWD/backend:/app" tests alembic revision --autogenerate -m "what changed"
 ```
 
+The tests fail while the models differ from the migrations.
+
 ## Credits
 
 [remote-ledger](https://github.com/dark-matter08/remote-ledger) was one of the inspirations for this
