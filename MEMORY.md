@@ -19,10 +19,10 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - A timeline per job, application status from the timeline, duplicate detection, import of the old
   Excel tracker, and ChatGPT plan usage on each run.
 - Docs in `docs/`, and these agent files.
-- CI in `.github/workflows/ci.yml`: lint, tests, image build and a start-up check on arm64. No
-  deployment step.
+- CI in `.github/workflows/ci.yml`: ruff, tests, Biome on the frontend, image build and a start-up
+  check on arm64. No deployment step.
 
-**Verified:** 127 backend tests, ruff and the TypeScript check pass, and CI passes on GitHub. Each
+**Verified:** 127 backend tests, ruff, Biome and the TypeScript check pass, and CI passes on GitHub. Each
 feature was also tried in the browser on a separate test copy. The owner's install runs on a Mac.
 
 **Plan:** the milestones and issues of the GitHub repository. Close or update an issue when the work
@@ -71,6 +71,12 @@ Newest first.
 
 ### 2026-12-05
 
+- **Biome (issue 12).** Biome 2.6.10, pinned, lints and formats the frontend, with its recommended
+  rules and React domain, and fails on warnings too. typescript-eslint 8.74.0 still requires
+  TypeScript below 6.1. CI runs it through a new `frontend-lint` image stage and compose service.
+  Applied its formatting and import order (small changes in six files), and replaced the one
+  non-null assertion in `main.tsx`. Verified: lint and `tsc` pass, a hook called in a condition
+  makes the service fail, the image builds and the pages load in the browser on a test copy.
 - **Stricter TypeScript (issue 11).** Turned on `noUncheckedIndexedAccess`, `noUnusedParameters`,
   `noImplicitReturns`, `noFallthroughCasesInSwitch` and `noImplicitOverride`. Only the first
   found anything: seven errors, fixed on the Jobs and Schedules pages without non-null assertions.

@@ -100,6 +100,14 @@ Lint the backend with ruff, whose rules are in `backend/pyproject.toml`:
 docker compose run --rm --build tests sh -c "ruff check . && ruff format --check ."
 ```
 
+Lint the frontend and check its formatting with Biome:
+
+```bash
+docker compose run --rm --build frontend-lint
+```
+
+After `npm install` in `frontend/`, `npm run format` there applies the formatting and the safe fixes.
+
 On pushes to `main` and on pull requests, [GitHub Actions](.github/workflows/ci.yml) runs the lint
 and the tests, builds the images and checks that the app starts. It runs on arm64, like the Pi, and
 needs no secrets.

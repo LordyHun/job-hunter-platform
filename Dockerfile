@@ -1,9 +1,14 @@
 # --- React app ---------------------------------------------------------------
-FROM node:26-trixie-slim AS frontend
+FROM node:26-trixie-slim AS frontend-source
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+
+FROM frontend-source AS frontend-lint
+CMD ["npm", "run", "lint"]
+
+FROM frontend-source AS frontend
 RUN npm run build
 
 # --- Claude Code and Codex, unmodified and pinned ----------------------------

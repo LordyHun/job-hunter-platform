@@ -48,6 +48,11 @@ services:
     depends_on:
       api: { condition: service_healthy }
 
+  # docker compose run --rm --build frontend-lint
+  frontend-lint:
+    build: { context: ., target: frontend-lint }
+    profiles: [tests]
+
   # docker compose run --rm tests
   tests:
     build: { context: ., target: tests }
