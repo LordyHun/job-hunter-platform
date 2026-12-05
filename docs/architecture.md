@@ -694,6 +694,12 @@ pages.
 to the real one, migrated with Alembic. Each test starts from empty tables. Nothing goes online: the
 AI runners, page checks and feeds are replaced with fakes.
 
+The test client uses `httpx2`, which Starlette asks for. The app itself uses `httpx`. One warning
+is filtered in `pyproject.toml`: FastAPI 0.165.1 imports `opentelemetry._logs`, deprecated since
+OpenTelemetry 1.46. FastAPI has fixed that, in its pull request 16881, but hasn't released the
+fix. Pinning an older OpenTelemetry would also hide it, but the project uses current releases.
+Remove the filter once an upgrade of FastAPI includes the fix.
+
 | File | Covers |
 |---|---|
 | `test_api.py` | Login, ownership between users, queueing rules, status and posting changes through the API |
