@@ -39,6 +39,7 @@ which decides which ones fit your prompt.
 | **Prompts** | What the scout looks for, plus the keywords used to filter job feeds. |
 | **Schedules** | When each prompt runs, and on which AI subscription. |
 | **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
+| **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
 | **Companies** | Companies whose career boards you watch, and companies you never want to see. |
 | **Profile** | Text about you that is added to every prompt, and your timezone. |
 
@@ -290,6 +291,23 @@ before and after each run without using any of it. The Runs page shows the chang
 used", and the Jobs page shows the latest figure under the run buttons. When a plan has both a short
 limit and a weekly or monthly one, the longer one is shown. Claude logins made with
 `claude setup-token` aren't allowed to read their limits, so Claude runs show none.
+
+## Notifications
+
+The app tells you about these, on the Notifications page. They are only shown in the app: nothing
+is sent anywhere else.
+
+| Notification | When |
+|---|---|
+| Run failed | A scout run or posting check fails, with its error. For example, an AI tool that isn't logged in, a time limit, or a restart that cut the run off |
+| New jobs | A scout run finds new jobs. It lists the three best fits |
+| Plan limit | After a ChatGPT run, 80% or more of the plan's limit is used. Once until the limit resets |
+| Follow-up | A job's follow-up date arrives, in your timezone. Once for each job and date, so changing the date brings a new one. Not for jobs you were rejected from, withdrew from or aren't proceeding with |
+
+A follow-up date that passed while the app was off is still told, if it was in the last 7 days.
+Read notifications are kept, with the time you read them. The header shows how many are unread, and
+the count is refreshed every minute. Notifications can't tell you that the app itself is down:
+monitoring for that is planned separately.
 
 ## Safety
 

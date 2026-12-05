@@ -1,0 +1,142 @@
+"""What the worker tells the user: failed runs, new jobs, a plan limit nearly used, follow-ups.
+
+Only the worker writes notifications, and only the user marks them read."""
+
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Job, JobEvent, Notification, Run, User, now
+from app.scout.schedule import POSTING_CHECK
+
+PLAN_LIMIT_PERCENT = 80
+# A follow-up date missed while the worker was down still counts for this long.
+FOLLOW_UP_DAYS = 7
+# Applications that are over, so their follow-up dates no longer matter.
+CLOSED = ("rejected", "withdrawn", "not_proceeding")
+PROVIDERS = {"claude": "Claude", "codex": "ChatGPT"}
+BODY_LENGTH = 500  # the run itself keeps the whole error
+
+
+def notify(
+    db: Session,
+    user_id: int,
+    kind: str,
+    title: str,
+    body: str = "",
+    *,
+    run_id: int | None = None,
+    job_id: int | None = None,
+    dedupe_key: str | None = None,
+) -> Notification | None:
+    """Adds a notification, unless one with the same `dedupe_key` was already made."""
+    if dedupe_key and db.scalar(
+        select(Notification.id).where(
+            Notification.user_id == user_id, Notification.dedupe_key == dedupe_key
+        )
+    ):
+        return None
+    notification = Notification(
+        user_id=user_id,
+        kind=kind,
+        title=title,
+        body=body,
+        run_id=run_id,
+        job_id=job_id,
+        dedupe_key=dedupe_key,
+    )
+    db.add(notification)
+    return notification
+
+
+def after_run(db: Session, run: Run) -> None:
+    """For a run that has finished and been saved."""
+    if run.status == "failed":
+        name = "Posting check" if run.provider == POSTING_CHECK else "Scout run"
+        error = (run.error or "No error message")[:BODY_LENGTH]
+        notify(db, run.user_id, "run_failed", f"{name} failed", error, run_id=run.id)
+    elif run.jobs_new:
+        _new_jobs(db, run)
+    if run.usage_after:
+        _plan_limit(db, run, run.usage_after)
+
+
+def _new_jobs(db: Session, run: Run) -> None:
+    # Only this worker's runs add scout events, one run at a time, so these are this run's.
+    found = (
+        select(Job)
+        .join(Job.events)
+        .where(
+            Job.user_id == run.user_id,
+            JobEvent.type == "found",
+            JobEvent.actor == "scout",
+            JobEvent.occurred_at >= run.started_at,
+        )
+        .order_by(Job.fit_score.desc().nulls_last(), Job.id)
+    )
+    jobs = db.scalars(found).unique().all()
+    count = run.jobs_new
+    lines = [
+        f"{job.title} at {job.company}" + (f", fit {job.fit_score}" if job.fit_score else "")
+        for job in jobs[:3]
+    ]
+    if count > len(lines):
+        lines.append(f"and {count - len(lines)} more")
+    notify(
+        db,
+        run.user_id,
+        "new_jobs",
+        f"{count} new job{'s' if count > 1 else ''} found",
+        "\n".join(lines),
+        run_id=run.id,
+        job_id=jobs[0].id if count == 1 and jobs else None,
+    )
+
+
+def _plan_limit(db: Session, run: Run, usage: dict) -> None:
+    used = usage["used_percent"]
+    if used < PLAN_LIMIT_PERCENT:
+        return
+    timezone = ZoneInfo(run.user.timezone)
+    resets_at = usage.get("resets_at")
+    resets = datetime.fromisoformat(resets_at).astimezone(timezone).date() if resets_at else None
+    # Once per limit period: the day it resets names the period.
+    period = resets or now().astimezone(timezone).date()
+    provider = PROVIDERS.get(run.provider, run.provider)
+    notify(
+        db,
+        run.user_id,
+        "plan_limit",
+        f"{used:g}% of the {provider} plan's limit is used",
+        f"It resets on {_day(resets)}." if resets else "",
+        run_id=run.id,
+        dedupe_key=f"plan_limit:{run.provider}:{period}",
+    )
+
+
+def follow_ups_due(db: Session) -> None:
+    """One notification per job and follow-up date, on that day in the user's timezone."""
+    for user in db.scalars(select(User)).all():
+        today = now().astimezone(ZoneInfo(user.timezone)).date()
+        due = select(Job).where(
+            Job.user_id == user.id,
+            Job.follow_up_on.between(today - timedelta(days=FOLLOW_UP_DAYS), today),
+            Job.application_status.not_in(CLOSED),
+        )
+        for job in db.scalars(due).all():
+            day = job.follow_up_on
+            notify(
+                db,
+                user.id,
+                "follow_up",
+                f"Follow up: {job.title} at {job.company}",
+                f"The follow-up date was {_day(day)}." if day and day < today else "",
+                job_id=job.id,
+                dedupe_key=f"follow_up:{job.id}:{day}",
+            )
+
+
+def _day(day: date) -> str:
+    return f"{day.day} {day:%b %Y}"

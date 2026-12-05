@@ -168,3 +168,23 @@ class JobEvent(Base):
     note: Mapped[str | None]
 
     job: Mapped[Job] = relationship(back_populates="events")
+
+
+class Notification(Base):
+    """Something to tell the user, written by the worker. Read ones are kept as a record."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (UniqueConstraint("user_id", "dedupe_key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str]  # run_failed, plan_limit, new_jobs or follow_up
+    title: Mapped[str]
+    body: Mapped[str] = mapped_column(default="")
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+    # Set when something must be told only once, such as a follow-up date.
+    dedupe_key: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    # Written only by the user.
+    read_at: Mapped[datetime | None]

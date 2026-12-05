@@ -39,6 +39,9 @@ flowchart LR
 | `tests` | `tests` | `pytest` | Only with `--profile tests` or `docker compose run tests` |
 | `frontend-lint` | `frontend-lint` | `npm run lint`, which is Biome | Only with `--profile tests` or `docker compose run frontend-lint` |
 
+`db`, `api` and `worker` log with Docker's `local` driver: at most five compressed files of 10 MB
+each per container, so logs can't fill the disk. `docker compose logs` reads them as usual.
+
 The Dockerfile stages:
 
 ```mermaid
@@ -78,10 +81,12 @@ backend/
     jobs.py              finding jobs, timeline events, posting status rules
     identity.py          company and title keys
     links.py             link keys and removing tracking parameters
+    notifications.py     what the worker tells the user
     importer.py          old tracker import
     time_limits.py       time limits for a fetch or a whole run
     cli.py               create-user and import commands
-    api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies
+    api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies,
+                         notifications
     scout/
       worker.py          the worker loop and run execution
       schedule.py        cron timing and new runs
@@ -124,7 +129,8 @@ flowchart TD
     alive --> interrupted["Mark runs still 'running'<br/>as failed: they were cut off"]
     interrupted --> due["Queue a run for each due schedule<br/>and move its next_run_at"]
     due --> daily["Queue a posting check for each user<br/>not checked in 24 hours"]
-    daily --> pick{"A queued run?"}
+    daily --> followups["Notify about follow-up<br/>dates that have arrived"]
+    followups --> pick{"A queued run?"}
     pick -- "yes, the oldest" --> execute["Execute it"] --> sleep15
     pick -- "no" --> sleep15["Wait 15 seconds"] --> alive
 ```
@@ -150,9 +156,12 @@ flowchart TD
     check & prompt & ai & save -. "any error" .-> failed["roll back, status failed,<br/>error text kept"]
     ok --> after["usage_after, finished_at"]
     failed --> after
+    after --> notify["Notifications for the run"]
 ```
 
 The posting check commits after each job, so its results survive even if the AI step fails later.
+Notifications are saved after the run itself. An error while making them is logged and rolled
+back, and never changes the run or stops the worker's loop.
 
 ### Time limits
 
@@ -191,6 +200,20 @@ Queueing rules:
   the one inside a scout run, sets it again when it finishes.
 - After downtime, a due schedule gets one run, and its `next_run_at` moves to the next future time.
 
+### Notifications
+
+`app/notifications.py` makes them, in the worker only. The API only lists them and marks them read.
+
+| `kind` | Made | `dedupe_key` | Links to |
+|---|---|---|---|
+| `run_failed` | When a run fails, including one cut off and failed at the next tick. The body is the first 500 characters of the error | none | `run_id` |
+| `new_jobs` | When a run that succeeded has `jobs_new > 0`. The body lists up to three of them, best fit first: jobs with a `found` event by the scout since the run started | none | `run_id`, and `job_id` when there is only one |
+| `plan_limit` | When `usage_after.used_percent` is 80 or more | `plan_limit:<provider>:<reset day>`, or today when the reset time is unknown | `run_id` |
+| `follow_up` | At every tick, for jobs whose `follow_up_on` is from 7 days ago to today in the user's timezone, except `rejected`, `withdrawn` and `not_proceeding` ones | `follow_up:<job id>:<date>` | `job_id` |
+
+A notification with a `dedupe_key` is made only if the user has none with that key, so read ones
+still count.
+
 ## Database
 
 All timestamps are `timestamptz` in UTC. `posted_on` and `follow_up_on` are plain dates. Value sets
@@ -209,6 +232,9 @@ erDiagram
     prompts |o--o{ runs : "used by"
     schedules |o--o{ runs : "started"
     jobs ||--o{ job_events : "timeline"
+    users ||--o{ notifications : owns
+    runs |o--o{ notifications : "about"
+    jobs |o--o{ notifications : "about"
 
     users {
         int id PK
@@ -302,6 +328,18 @@ erDiagram
         timestamptz occurred_at
         text note
     }
+    notifications {
+        int id PK
+        int user_id FK
+        text kind
+        text title
+        text body
+        int run_id FK "null if not about a run"
+        int job_id FK "null if not about one job"
+        text dedupe_key "null, or unique per user"
+        timestamptz created_at
+        timestamptz read_at "set only by the user"
+    }
 ```
 
 ### Constraints and deletes
@@ -316,6 +354,8 @@ erDiagram
 | `schedules.prompt_id` | `ON DELETE CASCADE`: deleting a prompt deletes its schedules |
 | `runs.schedule_id`, `runs.prompt_id` | `ON DELETE SET NULL`: run history is kept |
 | `job_events.job_id` | `ON DELETE CASCADE` |
+| `notifications` unique on `(user_id, dedupe_key)` | A follow-up date or plan limit period is told once. Rows without a key don't collide |
+| `notifications.run_id`, `notifications.job_id` | `ON DELETE SET NULL`: notifications are kept |
 
 ### Who writes which job columns
 
@@ -342,6 +382,7 @@ changes (see [Matching](#matching)).
 | `runs.provider` | `claude`, `codex`, `posting check` |
 | `runs.trigger` | `schedule`, `manual` |
 | `runs.status` | `queued`, `running`, `succeeded`, `failed` |
+| `notifications.kind` | `run_failed`, `new_jobs`, `plan_limit`, `follow_up` |
 | `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `workable`, or null for an excluded company without a board |
 
 "Not found once" and "removed by you" are only labels in the frontend. The first means
@@ -357,6 +398,7 @@ Alembic migrations live in `backend/migrations/versions/`, and the api applies t
 | `7c0e4b9a2f13` | `20261204_plan_usage.py` | `runs.usage_before`, `runs.usage_after` |
 | `e15d3a86c7b2` | `20261204_removed_jobs.py` | `runs.jobs_removed` |
 | `3b9d51f0c8a4` | `20261205_removed_by_user.py` | `jobs.removed_by_user` |
+| `976904993ceb` | `20261205_notifications.py` | `notifications` |
 
 The README shows how to generate a new one after changing `models.py`. A test runs `alembic check`
 after upgrading an empty database, so a model change without its migration fails CI. Alembic
@@ -650,6 +692,9 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `POST /runs` | `{prompt_id, provider, model?}` | 201 RunSummary, a run without a schedule. 409 if the prompt is active |
 | `GET /runs/{id}` | | RunDetail, with `prompt_text` and `raw_output` |
 | `POST /posting-checks` | | 201 RunSummary. 409 if any run is active |
+| `GET /notifications` | | `{unread, items}`: how many of all are unread, and the latest 100, newest first |
+| `POST /notifications/{id}/read` | | Notification, with `read_at` set. Reading it again keeps the first time |
+| `POST /notifications/read-all` | | 204 |
 | `GET /companies` | | Company list |
 | `POST /companies` | `{name, board_url?, excluded, excluded_reason?}` | Company. Adds or updates by name. A watched company needs a supported board link |
 | `DELETE /companies/{id}` | | 204 |
@@ -699,6 +744,9 @@ three timestamps, `summary`, `error`, `jobs_new`, `jobs_updated`, `jobs_removed`
 and `usage_after`. RunDetail adds `prompt_text` and `raw_output`. For a posting check,
 `jobs_updated` counts postings still open and `jobs_removed` counts postings removed by that check.
 
+A Notification has `id`, `kind`, `title`, `body` (may be empty), `run_id`, `job_id`, `created_at`
+and `read_at`. `dedupe_key` isn't sent.
+
 ## Frontend
 
 React with Vite, TypeScript, Mantine for components, TanStack Query for data and react-router for
@@ -709,6 +757,9 @@ pages.
   notification. When `/api/account` fails, the app shows the login page.
 - **Live runs:** the run list is fetched every 5 seconds while a run is queued or running, and the
   jobs list refreshes when it finishes.
+- **Notifications:** fetched every minute once logged in, for the unread count in the header and
+  the menu, and again when a run finishes. A notification links to its job, to the Jobs page, or to
+  its run as `/runs?run=<id>`, which opens that run on the Runs page.
 - **Sorting:** the chosen column and direction are kept in local storage under `jobs-sort`.
 - **Serving:** the build is copied into the api image as `/app/static`. Any path that isn't a file
   and doesn't start with `api/` gets `index.html`, so links such as `/jobs/42` work on reload.
@@ -747,4 +798,5 @@ Remove the filter once an upgrade of FastAPI includes the fix.
 | `test_sources.py` | HTML to text, career board links and formats, feed failures and caching, closed notices |
 | `test_blocked_sites.py` | Recognising blocked links, redirects, checks, rechecks, the prompt and Claude's deny rules |
 | `test_importer.py` | The tracker import |
+| `test_notifications.py` | Each kind of notification, telling things once, never failing a run for them, and the API |
 | `test_migrations.py` | The migrations match the models |

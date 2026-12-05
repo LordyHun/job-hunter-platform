@@ -1,5 +1,6 @@
 import {
   AppShell,
+  Badge,
   Burger,
   Button,
   Center,
@@ -13,11 +14,12 @@ import {
 import { useDisclosure } from "@mantine/hooks";
 import { Link, Route, Routes, useLocation } from "react-router";
 
-import { type Account, ApiError, useApi, useSend } from "./api";
+import { type Account, ApiError, useApi, useNotifications, useSend } from "./api";
 import { Companies } from "./pages/Companies";
 import { Job } from "./pages/Job";
 import { Jobs } from "./pages/Jobs";
 import { Login } from "./pages/Login";
+import { Notifications } from "./pages/Notifications";
 import { Profile } from "./pages/Profile";
 import { Prompts } from "./pages/Prompts";
 import { Runs } from "./pages/Runs";
@@ -28,15 +30,13 @@ const PAGES = [
   { path: "/prompts", label: "Prompts" },
   { path: "/schedules", label: "Schedules" },
   { path: "/runs", label: "Runs" },
+  { path: "/notifications", label: "Notifications" },
   { path: "/companies", label: "Companies" },
   { path: "/profile", label: "Profile" },
 ];
 
 export function App() {
   const account = useApi<Account>("/account");
-  const send = useSend();
-  const { pathname } = useLocation();
-  const [menuOpen, menu] = useDisclosure();
 
   if (account.isPending) {
     return (
@@ -59,6 +59,15 @@ export function App() {
       </Center>
     );
   }
+  return <Shell account={account.data} />;
+}
+
+/** The pages, once logged in. */
+function Shell({ account }: { account: Account }) {
+  const unread = useNotifications().data?.unread ?? 0;
+  const send = useSend();
+  const { pathname } = useLocation();
+  const [menuOpen, menu] = useDisclosure();
 
   return (
     <AppShell
@@ -72,6 +81,11 @@ export function App() {
           <Title order={1} size="h4" flex={1}>
             Job hunter
           </Title>
+          {unread > 0 && pathname !== "/notifications" && (
+            <Button component={Link} to="/notifications" variant="light" color="red" size="xs">
+              {unread} unread
+            </Button>
+          )}
           <Button variant="subtle" size="xs" onClick={() => send.mutate({ path: "/logout" })}>
             Log out
           </Button>
@@ -84,6 +98,14 @@ export function App() {
             component={Link}
             to={page.path}
             label={page.label}
+            rightSection={
+              page.path === "/notifications" &&
+              unread > 0 && (
+                <Badge size="sm" color="red" circle={unread < 10}>
+                  {unread}
+                </Badge>
+              )
+            }
             active={page.path === "/" ? /^\/(jobs|$)/.test(pathname) : pathname === page.path}
             onClick={menu.close}
           />
@@ -95,8 +117,9 @@ export function App() {
           <Route path="/prompts" element={<Prompts />} />
           <Route path="/schedules" element={<Schedules />} />
           <Route path="/runs" element={<Runs />} />
+          <Route path="/notifications" element={<Notifications />} />
           <Route path="/companies" element={<Companies />} />
-          <Route path="/profile" element={<Profile account={account.data} />} />
+          <Route path="/profile" element={<Profile account={account} />} />
           <Route path="*" element={<Jobs />} />
         </Routes>
       </AppShell.Main>

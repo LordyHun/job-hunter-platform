@@ -2,7 +2,8 @@
 
 A self-hosted job scout for a Raspberry Pi 5. It searches for roles on a schedule using your own
 Claude and ChatGPT subscriptions, reads public job feeds and company career boards, checks daily
-whether saved postings are still open, and keeps a timeline for every job.
+whether saved postings are still open, and keeps a timeline for every job. It tells you in the
+app when a run fails, new jobs turn up, a plan limit is nearly used or a follow-up is due.
 
 | Container | What it does |
 |---|---|
@@ -79,6 +80,14 @@ Put the `.xlsx` tracker and `.md` prompt in `old_stuff/`, which git ignores. Run
 ```bash
 docker compose run --rm -v "$PWD/old_stuff:/import:ro" api python -m app.cli import /import --feed-keywords python
 ```
+
+## Logs
+
+```bash
+docker compose logs --since 1h worker
+```
+
+Docker keeps at most five files of 10 MB for each container, set in `compose.yaml`.
 
 ## Back up
 

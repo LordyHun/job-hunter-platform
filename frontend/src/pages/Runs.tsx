@@ -10,7 +10,7 @@ import {
   Title,
   UnstyledButton,
 } from "@mantine/core";
-import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { type Prompt, type RunDetail, useApi, useRuns } from "../api";
 import { formatTime, PROVIDERS } from "../labels";
@@ -20,7 +20,10 @@ const COLORS = { queued: "gray", running: "blue", succeeded: "green", failed: "r
 export function Runs() {
   const { data: runs = [] } = useRuns();
   const { data: prompts = [] } = useApi<Prompt[]>("/prompts");
-  const [openId, setOpenId] = useState<number | null>(null);
+  // In the address, so that a notification can link to its run.
+  const [params, setParams] = useSearchParams();
+  const openId = Number(params.get("run")) || null;
+  const setOpenId = (id: number | null) => setParams(id === null ? {} : { run: String(id) });
 
   return (
     <Stack>

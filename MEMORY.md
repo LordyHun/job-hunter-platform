@@ -18,11 +18,13 @@ install and data go in the git-ignored `private/MEMORY.md`.
   removed or open by hand.
 - A timeline per job, application status from the timeline, duplicate detection, import of the old
   Excel tracker, and ChatGPT plan usage on each run.
+- Notifications in the app, with read tracking: failed runs, new jobs, a ChatGPT plan limit 80%
+  used, and follow-up dates. Docker's logs are limited to 50 MB per container.
 - Docs in `docs/`, and these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 153 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 160 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -40,6 +42,9 @@ on it changes.
 - The work-log Stop hook has only been pipe-tested. It loads in Claude Code sessions started after
   2026-12-05. The first such session should confirm that it asks for a log entry after changing
   files.
+
+- Monitoring and log viewing for the machine and containers: issue 37. The app's notifications
+  can't say that the worker or the machine is down.
 
 **Known limits:** LinkedIn and levels.fyi aren't searched or checked, because their terms forbid
 automated access. Codex has no setting to block them, so ChatGPT is only told. Pages that need a real
@@ -62,6 +67,9 @@ browser are left for the AI. One user until API keys are supported.
   isn't copied or ported.
 - A posting is removed only after two failed checks in a row. Errors and unreadable pages never
   count as gone, and a removal by the user is final until they undo it.
+- The Raspberry Pi is a temporary host, so deployment work such as monitoring shouldn't depend on
+  it.
+- Notifications are only shown in the app. Nothing is sent to an outside service.
 - Later, if wanted: résumé tailoring, reading email, marking jobs as ghosted automatically,
   provider fallback, API keys and more users, backups.
 
@@ -71,6 +79,26 @@ Newest first.
 
 ### 2026-12-05
 
+- **Notifications and log limits.** The worker now saves notifications in a new `notifications`
+  table (migration `976904993ceb`): a failed run, including one cut off by a restart, with its
+  error; new jobs, best fit first; a plan limit 80% or more used, once per limit period; and a
+  follow-up date that has arrived in the user's timezone, once per job and date, for the last 7
+  days and not for rejected, withdrawn or not-proceeding applications. They are only shown in the
+  app, as the owner chose. A Notifications page lists them with the time each was read, the header
+  and menu show the unread count, checked every minute, and links open the job or the run
+  (`/runs?run=<id>`). An error while making them is logged and never fails a run or stops the
+  loop. `db`, `api` and `worker` now log with Docker's `local` driver, at most five 10 MB files
+  each. Monitoring and log viewing went to issue 37, written so it doesn't depend on the Pi.
+  Verified on a separate project: ruff, mypy, Biome, `tsc` and 160 tests pass, and nine checks each
+  undid one piece and saw a new test fail. With the duplicate check undone, the unique constraint
+  still stopped repeats, so only the follow-up test caught it. In the browser: a real Claude run
+  without a token gave "Run failed", follow-ups came for a job due today and an overdue one but not
+  a rejected one, and a staged ChatGPT answer gave "4 new jobs found" and "86% of the ChatGPT
+  plan's limit is used". A second staged run repeated neither. Opening a run or job from a
+  notification marked it read, Mark all read cleared the count, a changed follow-up date brought a
+  new one, and the unread count showed in the header on a phone-sized screen. The worker's
+  container used the `local` log driver. Not tried: a real ChatGPT run, or the 60-second refresh
+  on its own.
 - **Time limits for whole steps.** httpx's timeouts only limit each wait for data: a test page
   sending a byte every 3 seconds took 42 seconds with `timeout=20`, and a slower one could hold
   the single worker for days, blocking every run. A new `time_limits.time_limit` uses the alarm

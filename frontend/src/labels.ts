@@ -19,6 +19,13 @@ export const EVENTS: Record<string, string> = {
   posting_reopened: "Posting reopened",
 };
 
+export const NOTIFICATION_KINDS = {
+  run_failed: { label: "Run failed", color: "red" },
+  plan_limit: { label: "Plan limit", color: "orange" },
+  new_jobs: { label: "New jobs", color: "green" },
+  follow_up: { label: "Follow-up", color: "blue" },
+};
+
 export const PROVIDERS = { claude: "Claude", codex: "ChatGPT (Codex)" };
 
 const LIMITS: Record<number, string> = { 10080: "weekly limit", 43200: "monthly limit" };
