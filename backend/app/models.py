@@ -37,6 +37,9 @@ class Prompt(Base):
     body: Mapped[str]
     # Comma-separated. Feed postings that mention none of these are ignored.
     feed_keywords: Mapped[str] = mapped_column(default="")
+    # Comma-separated countries. When set, feed and board postings that clearly aren't remote
+    # roles open to someone living in one of them are ignored.
+    remote_from: Mapped[str] = mapped_column(default="", server_default="")
 
 
 class Schedule(Base):

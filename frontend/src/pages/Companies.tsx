@@ -84,7 +84,7 @@ function AddCompany() {
           ) : (
             <TextInput
               name="board_url"
-              label="Careers link (Ashby, Greenhouse, Lever or Workable)"
+              label="Careers link (Ashby, Greenhouse, Lever, Personio, Teamtailor or Workable)"
               placeholder="https://jobs.ashbyhq.com/company"
               type="url"
               required

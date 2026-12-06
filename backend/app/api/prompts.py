@@ -1,9 +1,10 @@
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import select
 
 from app.auth import CurrentUser, Db, get_owned
 from app.models import Prompt
+from app.sources.remote import countries
 
 router = APIRouter(prefix="/prompts")
 
@@ -12,6 +13,12 @@ class PromptIn(BaseModel):
     name: str
     body: str
     feed_keywords: str = ""
+    remote_from: str = ""
+
+    @field_validator("remote_from")
+    @classmethod
+    def known_countries(cls, value: str) -> str:
+        return ", ".join(countries(value))  # its ValueError becomes a 422 that names them
 
 
 class PromptOut(PromptIn):

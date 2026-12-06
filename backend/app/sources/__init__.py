@@ -3,8 +3,11 @@
 import html
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
+from typing import Any
 from urllib.parse import SplitResult, urlsplit
+from xml.etree import ElementTree
 
 import httpx
 
@@ -31,6 +34,7 @@ class Posting:
     description: str = ""
     board_id: str = ""
     published_at: datetime | None = None
+    remote: bool = False  # from a site that only lists remote roles
 
 
 class _TextReader(HTMLParser):
@@ -80,11 +84,14 @@ def web_link(url: str | None) -> SplitResult | None:
 
 
 def to_datetime(value: object) -> datetime | None:
-    """Reads ISO dates and Unix times (seconds or milliseconds), as UTC if they don't say."""
+    """Reads ISO and RSS dates and Unix times (seconds or milliseconds), UTC if they don't say."""
     try:
         if isinstance(value, int | float):
             return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, UTC)
-        moment = datetime.fromisoformat(str(value))
+        try:
+            moment = datetime.fromisoformat(str(value))
+        except ValueError:
+            moment = parsedate_to_datetime(str(value))  # as in "Fri, 01 May 2026 12:00:00 +0000"
     except ValueError, OverflowError, OSError:
         return None
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
@@ -105,9 +112,43 @@ def too_slow() -> httpx.TimeoutException:
     return httpx.TimeoutException(f"No full answer within {FETCH_SECONDS} seconds")
 
 
-def get_jobs(url: str) -> list:
+def _get(url: str) -> httpx.Response:
     with time_limit(FETCH_SECONDS, too_slow()):
         response = httpx.get(url, headers=HEADERS, timeout=30)
     response.raise_for_status()
-    answer = response.json()
+    return response
+
+
+def get_json(url: str) -> Any:
+    return _get(url).json()
+
+
+def get_jobs(url: str) -> list:
+    answer = get_json(url)
     return answer if isinstance(answer, list) else answer["jobs"]
+
+
+def get_items(url: str, tag: str) -> list[dict]:
+    """The elements named `tag` in an XML answer, such as the items of an RSS feed."""
+    # Python's expat refuses entity bombs since 2.4.1, and ElementTree never loads external
+    # entities, so a hostile feed can only fail to parse. ParseError is a SyntaxError.
+    try:
+        root = ElementTree.fromstring(_get(url).content)  # noqa: S314
+    except ElementTree.ParseError as e:
+        raise ValueError(f"Not XML: {e}") from e
+    return [xml_record(element) for element in root.iter(tag)]
+
+
+def xml_record(element: ElementTree.Element) -> dict:
+    """An element's children by name, without namespaces.
+
+    A child with children of its own becomes a list, of records or of the texts of its children.
+    """
+    record: dict[str, Any] = {}
+    for child in element:
+        name = str(child.tag).rpartition("}")[2]
+        if len(child):
+            record[name] = [xml_record(c) if len(c) else (c.text or "").strip() for c in child]
+        else:
+            record[name] = (child.text or "").strip()
+    return record

@@ -1,9 +1,11 @@
 import json
+import logging
+from collections import Counter
 from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from itertools import islice
+from itertools import islice, zip_longest
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -17,6 +19,9 @@ from app.sources import Posting
 from app.sources.blocked_sites import BLOCKED_DOMAINS, is_blocked
 from app.sources.career_boards import read_board
 from app.sources.feeds import read_feeds
+from app.sources.remote import countries, left_out
+
+log = logging.getLogger(__name__)
 
 MAX_POSTINGS = 60
 MAX_KNOWN_JOBS = 150
@@ -31,7 +36,7 @@ TEMPLATE = """\
 
 # How to work and what to return
 
-Today is {today} ({timezone}). Search the web for roles posted since {since} that meet the \
+Today is {today}. Search the web for roles posted since {since} that meet the \
 criteria above, and judge the listed new_postings by the same criteria.
 
 - Return only roles that meet the criteria. Returning none is a fine result.
@@ -89,14 +94,14 @@ def build_prompt(db: Session, run: Run) -> Brief:
     )
     rechecks = _jobs_to_recheck(db, run)
     keywords = [k.strip().lower() for k in prompt.feed_keywords.split(",") if k.strip()]
-    postings = _new_postings(db, user.id, keywords, companies, since) if keywords else []
+    home = countries(prompt.remote_from)
+    postings = _new_postings(db, user.id, keywords, companies, since, home) if keywords else []
 
     text = TEMPLATE.format(
         body=prompt.body.strip(),
         blocked=f"{', '.join(BLOCKED_DOMAINS[:-1])} or {BLOCKED_DOMAINS[-1]}",
         profile=user.profile.strip() or "Nothing provided.",
         today=now().astimezone(ZoneInfo(user.timezone)).date(),
-        timezone=user.timezone,
         since=since.astimezone(ZoneInfo(user.timezone)).date(),
         excluded=_lines(c.name for c in excluded),
         known=_lines(f"{j.company}: {j.title}" for j in known),
@@ -154,7 +159,12 @@ def _jobs_to_recheck(db: Session, run: Run) -> list[Job]:
 
 
 def _new_postings(
-    db: Session, user_id: int, keywords: list[str], companies: Sequence[Company], since: datetime
+    db: Session,
+    user_id: int,
+    keywords: list[str],
+    companies: Sequence[Company],
+    since: datetime,
+    home: list[str],
 ) -> list[Posting]:
     postings = []
     for company in companies:
@@ -165,7 +175,7 @@ def _new_postings(
     postings += read_feeds(keywords)
 
     excluded = {c.name_key for c in companies if c.excluded}
-    seen, fresh = set(), []
+    seen, fresh, left = set(), [], Counter[str]()
     for p in sorted(postings, key=lambda p: p.published_at or since, reverse=True):
         key = (company_key(p.company), p.title.lower())
         text = f"{p.title} {p.description}".lower()
@@ -178,6 +188,24 @@ def _new_postings(
             # A removed job may be advertised again, unless you removed it yourself.
             and (not known or (known.posting_status == "removed" and not known.removed_by_user))
         ):
-            fresh.append(p)
+            if home and (reason := left_out(p, home)):
+                left[reason] += 1
+            else:
+                fresh.append(p)
         seen.add(key)
-    return fresh[:MAX_POSTINGS]
+    if left:
+        log.info("Postings left out before the AI: %s", dict(left))
+    return _share_out(fresh)[:MAX_POSTINGS]
+
+
+def _share_out(postings: list[Posting]) -> list[Posting]:
+    """Boards of companies you watch first, then the feeds taking turns, each newest first.
+
+    Some feeds list hundreds of jobs a day, and they shouldn't fill every place.
+    """
+    boards = [p for p in postings if p.board_id]
+    feeds: dict[str, list[Posting]] = {}
+    for p in postings:
+        if not p.board_id:
+            feeds.setdefault(p.source, []).append(p)
+    return boards + [p for turn in zip_longest(*feeds.values()) for p in turn if p]

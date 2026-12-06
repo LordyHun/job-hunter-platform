@@ -96,7 +96,8 @@ backend/
     sources/
       __init__.py        Posting type, HTML to text, HTTP helpers
       feeds.py           job feeds
-      career_boards.py   Ashby, Greenhouse, Lever and Workable
+      remote.py          leaves out postings that aren't remote from your countries
+      career_boards.py   Ashby, Greenhouse, Lever, Personio, Teamtailor, Workable
       posting_check.py   checks without AI
       closed_notice.py   "this job is closed" text
   migrations/            Alembic
@@ -250,6 +251,7 @@ erDiagram
         text name
         text body
         text feed_keywords "comma-separated"
+        text remote_from "comma-separated countries"
     }
     schedules {
         int id PK
@@ -383,7 +385,7 @@ changes (see [Matching](#matching)).
 | `runs.trigger` | `schedule`, `manual` |
 | `runs.status` | `queued`, `running`, `succeeded`, `failed` |
 | `notifications.kind` | `run_failed`, `new_jobs`, `plan_limit`, `follow_up` |
-| `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `workable`, or null for an excluded company without a board |
+| `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `personio`, `teamtailor`, `workable`, or null for an excluded company without a board |
 
 "Not found once" and "removed by you" are only labels in the frontend. The first means
 `failed_checks > 0` on a job that isn't removed, the second means `removed_by_user`.
@@ -447,7 +449,7 @@ XML-style tags:
 <your profile>
 
 # How to work and what to return
-Today is <date> (<timezone>). Search the web for roles posted since <date> ...
+Today is <date>. Search the web for roles posted since <date> ...
 - rules for the answer
 
 <excluded_companies>   one JSON string per line: a company name
@@ -536,6 +538,7 @@ Feed and board readers turn every source's own format into one internal type, `P
 | `description` | Plain text |
 | `board_id` | The posting's ID on its career board, used by posting checks |
 | `published_at` | UTC datetime, or null |
+| `remote` | True when the source only lists remote roles, such as RemoteOK |
 
 ### Reading ChatGPT's limits
 
@@ -683,7 +686,7 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `PUT /jobs/{id}/posting` | `{status: "open" or "removed", note?}` | JobDetail |
 | `POST /jobs/{id}/events` | `{type, occurred_at?, note?}` | 201 JobDetail. `type` is an application status or `note` |
 | `DELETE /jobs/{id}/events/{event_id}` | | JobDetail. 409 for posting events |
-| `GET /prompts`, `POST /prompts` | `{name, body, feed_keywords}` | Prompt list, or 201 Prompt |
+| `GET /prompts`, `POST /prompts` | `{name, body, feed_keywords, remote_from}` | Prompt list, or 201 Prompt |
 | `PUT /prompts/{id}`, `DELETE /prompts/{id}` | | Prompt, or 204. Deleting also deletes its schedules |
 | `GET /schedules`, `POST /schedules` | `{prompt_id, provider, model?, cron, enabled}` | Schedule list, or 201 Schedule with `next_run_at` |
 | `PUT /schedules/{id}`, `DELETE /schedules/{id}` | | Schedule, or 204 |
@@ -796,6 +799,7 @@ Remove the filter once an upgrade of FastAPI includes the fix.
 | `test_identity.py`, `test_links.py` | Company, title and link keys, removing tracking parameters |
 | `test_time_limits.py` | Time limits: stopping a step, nesting, and a run limit that can't be swallowed |
 | `test_sources.py` | HTML to text, career board links and formats, feed failures and caching, closed notices |
+| `test_remote.py` | Which postings are left out as not remote, or remote only from other places |
 | `test_blocked_sites.py` | Recognising blocked links, redirects, checks, rechecks, the prompt and Claude's deny rules |
 | `test_importer.py` | The tracker import |
 | `test_notifications.py` | Each kind of notification, telling things once, never failing a run for them, and the API |

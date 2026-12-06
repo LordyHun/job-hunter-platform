@@ -69,6 +69,15 @@ def test_posting_check_waits_for_other_runs(client):
     assert client.post("/api/posting-checks").status_code == 409
 
 
+def test_prompt_remote_from_takes_known_countries(client):
+    body = {"name": "Scout", "body": "Python roles", "remote_from": "portugal, uk"}
+    prompt = client.post("/api/prompts", json=body)
+    assert prompt.json()["remote_from"] == "Portugal, United Kingdom"
+    wrong = client.put(f"/api/prompts/{prompt.json()['id']}", json=body | {"remote_from": "Europe"})
+    assert wrong.status_code == 422
+    assert "Unknown countries: Europe" in wrong.json()["detail"][0]["msg"]
+
+
 def test_schedule_checks_its_timing(client, schedule):
     body = {"prompt_id": schedule.prompt_id, "provider": "codex", "cron": "often"}
     assert client.post("/api/schedules", json=body).status_code == 422

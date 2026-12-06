@@ -5,7 +5,7 @@ from urllib.parse import parse_qsl, quote, unquote
 
 import httpx
 
-from app.sources import Posting, get_jobs, pay_range, plain_text, to_datetime, web_link
+from app.sources import Posting, get_items, get_jobs, pay_range, plain_text, to_datetime, web_link
 
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 # Each finds the company, then the posting's id if there is one.
@@ -13,6 +13,9 @@ LINKS = {
     "ashby": rf"jobs\.ashbyhq\.com/([^/]+)(?:/({UUID})(?![^/]))?",
     "greenhouse": r"(?:job-)?boards(?:\.eu)?\.greenhouse\.io/([^/]+)(?:/jobs/(\d+)(?![^/]))?",
     "lever": rf"jobs(?:\.eu)?\.lever\.co/([^/]+)(?:/({UUID})(?![^/]))?",
+    "personio": r"([a-z0-9-]+)\.jobs\.personio\.(?:de|com)(?:/job/(\d+)(?![^/]))?",
+    # The posting's address is /jobs/<id>-<title>. Boards in North America are left out.
+    "teamtailor": r"(?!(?:www|app|api)\.)([a-z0-9-]+)\.teamtailor\.com(?:/jobs/(\d+)(?![^/-]))?",
     # Short links, /j/<id>, don't say which company they belong to.
     "workable": r"apply\.workable\.com/(?!(?:api|j)(?:/|$))([^/]+)(?:/j/(\w+)(?![^/]))?",
 }
@@ -21,6 +24,8 @@ APIS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs"
     "?content=true&pay_transparency=true",
     "lever": "https://api.lever.co/v0/postings/{}?mode=json",
+    "personio": "https://{}.jobs.personio.de/xml",
+    "teamtailor": "https://{}.teamtailor.com/jobs.rss",
     "workable": "https://apply.workable.com/api/v1/widget/accounts/{}?details=true",
 }
 
@@ -66,6 +71,10 @@ def read_board(kind: str, slug: str, company: str = "") -> list[Posting]:
 
 def _board_jobs(kind: str, slug: str) -> list:
     address = APIS[kind].format(slug)
+    if kind == "personio":
+        return _personio_jobs(address)
+    if kind == "teamtailor":
+        return get_items(address, "item")
     try:
         return get_jobs(address)
     except httpx.HTTPStatusError as e:
@@ -153,4 +162,63 @@ def _workable(job: dict, slug: str) -> dict:
     }
 
 
-READERS = {"ashby": _ashby, "greenhouse": _greenhouse, "lever": _lever, "workable": _workable}
+def _personio_jobs(address: str) -> list[dict]:
+    # A posting's text is only in the feed of the language it was written in: English ones in the
+    # English feed, the others in the default feed, which is usually German.
+    english = {job.get("id"): job for job in get_items(f"{address}?language=en", "position")}
+    return [
+        english[job.get("id")] if _personio_text(english.get(job.get("id"), {})) else job
+        for job in get_items(address, "position")
+    ]
+
+
+def _personio_text(job: dict) -> str:
+    parts = _records(job.get("jobDescriptions"))
+    sections = [f"<p>{part.get('name') or ''}</p>{part.get('value') or ''}" for part in parts]
+    return plain_text(job.get("jobDescriptionCombined") or " ".join(sections))
+
+
+def _personio(job: dict, slug: str) -> dict:
+    offices = [job.get("office"), *_texts(job.get("additionalOffices"))]
+    return {
+        "title": plain_text(job["name"]),
+        "url": f"https://{slug}.jobs.personio.de/job/{int(job['id'])}",
+        "board_id": job["id"],
+        "location": _places(offices, False),  # Personio has no field for remote work
+        "description": _personio_text(job),
+        "published_at": to_datetime(job.get("createdAt")),
+    }
+
+
+def _teamtailor(item: dict, slug: str) -> dict:
+    # Links can be on the company's own domain, which posting_from_url can't read.
+    if not (found := re.search(r"/jobs/(\d+)", item["link"])):
+        raise ValueError(f"No posting id in {item['link']}")
+    posting_id = found.group(1)
+    places = [p.get("name") for p in _records(item.get("locations"))]
+    return {
+        "title": plain_text(item["title"]),
+        "url": f"https://{slug}.teamtailor.com/jobs/{posting_id}",
+        "board_id": posting_id,
+        "location": _places(places, item.get("remoteStatus") == "fully"),
+        "description": plain_text(item.get("description")),
+        "published_at": to_datetime(item.get("pubDate")),
+    }
+
+
+def _records(value: object) -> list[dict]:
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def _texts(value: object) -> list[str]:
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+READERS = {
+    "ashby": _ashby,
+    "greenhouse": _greenhouse,
+    "lever": _lever,
+    "personio": _personio,
+    "teamtailor": _teamtailor,
+    "workable": _workable,
+}
