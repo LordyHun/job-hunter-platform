@@ -16,7 +16,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { type JobDetail, type JobEvent, useApi, useSend } from "../api";
 import { EVENTS, formatDate, formatTime, statusOptions } from "../labels";
@@ -56,6 +56,7 @@ export function Job() {
             </Button>
           )}
           <PostingSwitch job={job} />
+          <ExcludeCompany job={job} />
           <StatusSelect job={job} />
         </Group>
       </Group>
@@ -153,6 +154,55 @@ function PostingSwitch({ job }: { job: JobDetail }) {
             </Text>
             <Button type="submit" color="red" loading={send.isPending}>
               Mark as removed
+            </Button>
+          </Stack>
+        </form>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+// Undone on the Companies page, which lists the excluded companies.
+function ExcludeCompany({ job }: { job: JobDetail }) {
+  const send = useSend();
+  const [opened, { toggle, close }] = useDisclosure(false);
+
+  if (job.company_excluded) {
+    return (
+      <Button component={Link} to="/companies" variant="light" color="red">
+        Company excluded
+      </Button>
+    );
+  }
+  return (
+    <Popover opened={opened} onChange={close} position="bottom-end" withArrow trapFocus>
+      <Popover.Target>
+        <Button variant="default" onClick={toggle}>
+          Exclude company
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const reason = new FormData(e.currentTarget).get("reason") as string;
+            const body = { name: job.company, excluded: true, excluded_reason: reason || null };
+            send.mutate({ path: "/companies", body }, { onSuccess: close });
+          }}
+        >
+          <Stack gap="xs" w={280}>
+            <TextInput
+              name="reason"
+              label="Why (optional)"
+              placeholder="Pays below my range"
+              data-autofocus
+            />
+            <Text size="xs" c="dimmed">
+              Scout runs won't suggest {job.company} again or read its careers board. Jobs you
+              already have stay. You can undo this on the Companies page.
+            </Text>
+            <Button type="submit" color="red" loading={send.isPending}>
+              Exclude company
             </Button>
           </Stack>
         </form>

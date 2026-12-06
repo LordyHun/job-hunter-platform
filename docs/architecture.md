@@ -739,8 +739,9 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 }
 ```
 
-That is a JobDetail. A JobSummary has only the fields above the blank line. `company_excluded` is
-only filled in by `GET /jobs`, from the excluded companies. Events are oldest first.
+That is a JobDetail. A JobSummary has only the fields above the blank line. `company_excluded`
+says whether a company with the job's company key is excluded. Events are oldest first. The job
+page's **Exclude company** sends `POST /companies` with the job's company name.
 
 A RunSummary has `id`, `schedule_id`, `prompt_id`, `provider`, `model`, `trigger`, `status`, the
 three timestamps, `summary`, `error`, `jobs_new`, `jobs_updated`, `jobs_removed`, `usage_before`

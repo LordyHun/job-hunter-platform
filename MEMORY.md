@@ -81,6 +81,19 @@ Newest first.
 
 ### 2026-12-06
 
+- **Exclude company from a job's page (branch `exclude-company-button`, not committed).** At the
+  owner's request, the job page has an **Exclude company** button next to **Mark as removed**: a
+  popover with an optional reason, which sends the existing `POST /companies` with the job's
+  company name. Afterwards the button reads **Company excluded** and links to the Companies page,
+  where the exclusion is undone. Every job endpoint now fills in `company_excluded` (before, only
+  `GET /jobs` did), so the job page knows. A watched company that is excluded keeps its board in
+  the database but is no longer read. Verified on a separate project: ruff, mypy, Biome, `tsc` and
+  219 tests pass, and two checks each undid one piece (the job page not told, another user's
+  exclusion counting) and saw a test fail. In the browser on the test copy: excluding "Acme
+  Rockets" with a reason turned the button into **Company excluded**, the Companies page listed it
+  under Excluded with the reason, To review hid the job, and the buttons wrapped well on a
+  phone-sized screen.
+
 - **Fairer places for the AI, and descriptions no longer keep foreign-only roles (pull request
   40).** The first real run with Remote from sent 60 postings
   and the AI took none: one watched board had 22 of the places, and many postings limited to

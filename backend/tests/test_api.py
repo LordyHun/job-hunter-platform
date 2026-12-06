@@ -90,6 +90,29 @@ def test_jobs_show_when_their_company_is_excluded(client):
     assert [j["company_excluded"] for j in client.get("/api/jobs").json()] == [True]
 
 
+def test_a_job_says_when_its_company_is_excluded(db, client):
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer"}).json()
+    assert job["company_excluded"] is False
+    make_user(db, "alex")
+    log_in("alex").post("/api/companies", json={"name": "Acme", "excluded": True})
+    assert client.get(f"/api/jobs/{job['id']}").json()["company_excluded"] is False
+    # As the job page's Exclude company button sends it, with the job's company name.
+    body = {"name": "Acme", "excluded": True, "excluded_reason": "Pays too little"}
+    company = client.post("/api/companies", json=body).json()
+    assert (company["name"], company["excluded_reason"]) == ("Acme", "Pays too little")
+    assert client.get(f"/api/jobs/{job['id']}").json()["company_excluded"] is True
+    notes = {"notes": "Not for me", "follow_up_on": None}
+    assert client.patch(f"/api/jobs/{job['id']}", json=notes).json()["company_excluded"] is True
+
+
+def test_excluding_a_watched_company_keeps_its_name_and_board(client):
+    board = "https://jobs.ashbyhq.com/acme"
+    client.post("/api/companies", json={"name": "Acme", "board_url": board})
+    client.post("/api/companies", json={"name": "Acme Ltd", "excluded": True})
+    [company] = client.get("/api/companies").json()
+    assert (company["name"], company["excluded"], company["board_kind"]) == ("Acme", True, "ashby")
+
+
 def test_job_links_lose_tracking_and_must_have_a_usable_name(client):
     url = "https://acme.test/jobs/12345?utm_source=news&gclid=x1"
     job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer", "url": url})
