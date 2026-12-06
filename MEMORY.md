@@ -81,8 +81,8 @@ Newest first.
 
 ### 2026-12-06
 
-- **Fairer places for the AI, and descriptions no longer keep foreign-only roles (branch
-  `fair-posting-places`, not committed).** The first real run with Remote from sent 60 postings
+- **Fairer places for the AI, and descriptions no longer keep foreign-only roles (pull request
+  40).** The first real run with Remote from sent 60 postings
   and the AI took none: one watched board had 22 of the places, and many postings limited to
   other countries got through because their descriptions named a welcome place. Now every board
   and feed takes turns, each newest first, with watched boards first in each turn; before, all
@@ -98,7 +98,8 @@ Newest first.
   code sent 60 of 72, 28 of them naming only other places, with 33 left out as remote only from
   elsewhere; the new code sent all 34 that passed, none naming only other places, with 71 left
   out. Cities aren't in the country list, so "San Francisco" or "New York; Remote" still go to
-  the AI. Not tried: a real AI run with this code.
+  the AI. Deployed to the owner's install, where a real ChatGPT run then sent the same 34, saved
+  one job with a "1 new job found" notification, and removed one job at its second failed check.
 
 - **No python.org feed, and no timezone in the prompt.** At the owner's request the Python.org
   feed is gone again: it has no dates, so its postings would be sent on every run. The prompt no
