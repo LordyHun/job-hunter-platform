@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl, field_validator
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.auth import CurrentUser, Db, get_owned
 from app.jobs import ApplicationStatus, add_event, find_job, mark_posting, new_job, refresh_status
@@ -83,6 +84,16 @@ class NewEvent(BaseModel):
     note: str | None = None
 
 
+def _detail(db: Session, job: Job) -> JobDetail:
+    """The job, saying whether its company is excluded."""
+    excluded = db.scalar(
+        select(Company.excluded).where(
+            Company.user_id == job.user_id, Company.name_key == job.company_key
+        )
+    )
+    return JobDetail.model_validate(job).model_copy(update={"company_excluded": bool(excluded)})
+
+
 @router.get("")
 def list_jobs(user: CurrentUser, db: Db) -> list[JobSummary]:
     excluded = (
@@ -110,12 +121,12 @@ def add_job(body: NewJob, user: CurrentUser, db: Db) -> JobDetail:
     add_event(job, "found", "you")
     db.add(job)
     db.commit()
-    return JobDetail.model_validate(job)
+    return _detail(db, job)
 
 
 @router.get("/{id}")
 def get_job(id: int, user: CurrentUser, db: Db) -> JobDetail:
-    return JobDetail.model_validate(get_owned(db, Job, id, user))
+    return _detail(db, get_owned(db, Job, id, user))
 
 
 @router.patch("/{id}")
@@ -124,7 +135,7 @@ def update_job(id: int, body: JobUpdate, user: CurrentUser, db: Db) -> JobDetail
     job.follow_up_on = body.follow_up_on
     job.notes = body.notes
     db.commit()
-    return JobDetail.model_validate(job)
+    return _detail(db, job)
 
 
 @router.put("/{id}/posting")
@@ -132,7 +143,7 @@ def set_posting(id: int, body: PostingChange, user: CurrentUser, db: Db) -> JobD
     job = get_owned(db, Job, id, user)
     mark_posting(job, body.status, body.note)
     db.commit()
-    return JobDetail.model_validate(job)
+    return _detail(db, job)
 
 
 @router.post("/{id}/events", status_code=201)
@@ -141,7 +152,7 @@ def create_event(id: int, body: NewEvent, user: CurrentUser, db: Db) -> JobDetai
     add_event(job, body.type, "you", body.occurred_at, body.note)
     db.commit()
     db.refresh(job)  # puts a backdated event in its place on the timeline
-    return JobDetail.model_validate(job)
+    return _detail(db, job)
 
 
 @router.delete("/{id}/events/{event_id}")
@@ -155,4 +166,4 @@ def delete_event(id: int, event_id: int, user: CurrentUser, db: Db) -> JobDetail
     job.events.remove(event)
     refresh_status(job)
     db.commit()
-    return JobDetail.model_validate(job)
+    return _detail(db, job)

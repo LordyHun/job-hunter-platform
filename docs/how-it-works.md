@@ -40,7 +40,7 @@ which decides which ones fit your prompt.
 | **Schedules** | When each prompt runs, and on which AI subscription. |
 | **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
 | **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
-| **Companies** | Companies whose career boards you watch, and companies you never want to see. |
+| **Companies** | Companies whose career boards you watch, and companies you never want to see. **Exclude company** on a job's page adds its company to the second list. |
 | **Profile** | Text about you that is added to every prompt, and your timezone. |
 
 The Jobs page has four views:
