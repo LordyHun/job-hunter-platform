@@ -270,7 +270,9 @@ def test_schema_meets_openai_strict_rules():
     assert Job.application_status.key not in SCHEMA
 
 
-def test_watched_boards_go_first_and_feeds_take_turns(db, user, schedule, scout, monkeypatch):
+def test_boards_and_feeds_take_turns_with_watched_boards_first(
+    db, user, schedule, scout, monkeypatch
+):
     def posting(source: str, number: int, hours_ago: int, board_id: str = "") -> Posting:
         return Posting(
             source=source,
@@ -283,16 +285,27 @@ def test_watched_boards_go_first_and_feeds_take_turns(db, user, schedule, scout,
 
     busy = [posting("Busy", n, hours_ago=n) for n in range(1, 100)]  # the newest of all
     quiet = [posting("Quiet", n, hours_ago=50 + n) for n in range(1, 3)]
-    board = [posting("Acme careers", 1, hours_ago=150, board_id="1")]
+    boards = {
+        # A company with many roles gets one place a turn, like everyone else.
+        "a": [posting("Acme careers", n, hours_ago=150 + n, board_id=str(n)) for n in range(1, 30)],
+        "g": [posting("Globex careers", 1, hours_ago=160, board_id="1")],
+    }
     monkeypatch.setattr(prompt_builder, "read_feeds", lambda keywords: busy + quiet)
-    monkeypatch.setattr(prompt_builder, "read_board", lambda kind, slug, name: board)
-    db.add(Company(user_id=user.id, name="Acme", name_key="a", board_kind="ashby", board_slug="a"))
+    monkeypatch.setattr(prompt_builder, "read_board", lambda kind, slug, name: boards[slug])
+    for slug in boards:
+        db.add(
+            Company(user_id=user.id, name=slug, name_key=slug, board_kind="ashby", board_slug=slug)
+        )
     schedule.prompt.feed_keywords = "python"
     db.commit()
 
     section = scout().prompt_text.split("<new_postings>")[1].split("</new_postings>")[0]
     sent = [json.loads(line)["company"] for line in section.strip().splitlines()]
-    assert sent[:6] == ["Acme careers 1", "Busy 1", "Quiet 1", "Busy 2", "Quiet 2", "Busy 3"]
+    assert sent[:7] == [
+        "Acme careers 1", "Globex careers 1", "Busy 1", "Quiet 1",
+        "Acme careers 2", "Busy 2", "Quiet 2",
+    ]  # fmt: skip
+    assert sent[7:10] == ["Acme careers 3", "Busy 3", "Acme careers 4"]
     assert len(sent) == prompt_builder.MAX_POSTINGS
 
 

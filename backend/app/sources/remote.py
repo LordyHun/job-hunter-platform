@@ -1,7 +1,8 @@
 """Decides, without AI, which postings can't be remote roles open to someone in given countries.
 
-Only clear cases are left out. Anything unclear goes to the AI, because leaving out a good role
-costs more than letting a bad one through.
+Only clear cases are left out: a posting that never says remote, or whose location or title names
+only other places. Anything else goes to the AI, because leaving out a good role costs more than
+letting a bad one through.
 """
 
 import re
@@ -213,8 +214,10 @@ def left_out(posting: Posting, home: Collection[str]) -> str | None:
         or (_ON_SITE.search(where) and not _REMOTE.search(where))
     ):
         return "not remote"
+    # The description isn't read for places. Where a posting names only other places, the ones in
+    # its description are about something else: "anywhere in Poland", "a global leader", a
+    # privacy notice for the European Economic Area, "the EU AI Act".
     named = places(where)
-    welcome = open_to(home)
-    if named and not named & welcome and not places(posting.description) & welcome:
+    if named and not named & open_to(home):
         return "remote only from elsewhere"
     return None

@@ -42,9 +42,6 @@ def test_roles_from_sites_with_only_remote_roles_count_as_remote():
         ("Remote (US or CET ± 2 hours)", "Python Engineer", ""),
         ("Remote (Portugal)", "Python Engineer", ""),
         ("REMOTE or ONSITE (Berlin)", "Python Engineer", ""),
-        # Names only other places, but the description welcomes Europe.
-        ("United States; Remote", "Python Engineer", "We hire anywhere in Europe."),
-        ("Germany; Remote", "Python Engineer", "You can work from any EU country."),
         # Not sure, so the AI decides.
         ("Berlin", "Python Engineer", "Remote-first: work from where you like."),
         ("Remote", "Python Engineer", "Help us build tools for US customers."),
@@ -76,6 +73,23 @@ def test_leaves_out_roles_that_are_clearly_not_open(location, title, description
     assert left_out(posting(location, title, description), HOME) == reason
 
 
+@pytest.mark.parametrize(
+    ("location", "description"),
+    [
+        ("US Only", "A global leader, used worldwide."),
+        ("LATAM", "We serve clients globally, anytime, anywhere."),
+        ("Poland", "Work from anywhere in Poland."),
+        ("USA", "If you are located in the European Economic Area, see our privacy notice."),
+        ("UK, USA", "Experience with the EU AI Act."),
+        ("United States", "We also hire anywhere in Europe."),  # rare, and left out too
+    ],
+)
+def test_places_in_a_description_dont_keep_a_role(location, description):
+    # The places a description names are mostly about something else.
+    role = posting(location, description=description, remote=True)
+    assert left_out(role, HOME) == "remote only from elsewhere"
+
+
 def test_names_and_areas():
     assert places("Northern Ireland, New Zealand or the USA") == {
         "United Kingdom",
@@ -85,6 +99,7 @@ def test_names_and_areas():
     assert places("Remote (Asia Pacific)") == {"Asia-Pacific"}
     in_text = places("Join us. US-based, then EMEA and apac")
     assert in_text == {"United States", "EMEA", "Asia-Pacific"}
+    assert places("Remote (Global), or anywhere") == {"worldwide"}
     assert open_to(["Portugal"]) == {"worldwide", "Portugal", "EU", "EEA", "Europe", "EMEA"}
     assert open_to(["Canada"]) == {"worldwide", "Canada", "North America", "Americas"}
 

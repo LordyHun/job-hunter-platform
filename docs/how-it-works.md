@@ -76,15 +76,19 @@ Postings from feeds and boards are only passed to the AI if they:
 - aren't saved already. A saved job whose posting a check removed still counts as new, because the
   role may be advertised again, and
 - may be remote roles open to you, if the prompt's **Remote from** lists the countries an employer
-  can hire you in: usually where you are registered for tax, which may not be where you are. Only clear cases are left out, without AI: a posting that never says remote (or says
-  onsite or hybrid), and one whose location or title names only other places, such as "US only",
-  while its description doesn't name your country, a region it is in (such as the EU, Europe or
-  EMEA) or "anywhere". Jobs from sites that only list remote roles, such as RemoteOK, count as
-  remote. Anything unclear goes to the AI, since leaving out a good role costs more than letting
-  a bad one through. The worker's log says how many were left out and why.
+  can hire you in: usually where you are registered for tax, which may not be where you are. Only
+  clear cases are left out, without AI: a posting that never says remote (or says onsite or
+  hybrid), and one whose location or title names only other places, such as "US only", and not
+  your country, a region it is in (such as the EU, Europe or EMEA) or "anywhere". Places named in
+  the description don't change that: in real postings they were "anywhere in Poland", "a global
+  leader", privacy notices for the European Economic Area or "the EU AI Act", not where the
+  employer hires. Jobs from sites that only list remote roles, such as RemoteOK, count as remote.
+  Anything else goes to the AI, since leaving out a good role costs more than letting a bad one
+  through. The worker's log says how many were left out and why.
 
-Up to 60 that pass go to the AI: postings from the boards of companies you watch first, then the
-feeds taking turns, each newest first, so a feed that lists hundreds of jobs can't fill every place.
+Up to 60 that pass go to the AI. Every career board and feed takes turns, each newest first, and
+in each turn the boards of companies you watch come first. So a feed that lists hundreds of jobs,
+or a company advertising dozens of roles, can't fill every place.
 A prompt without feed keywords skips feeds and career boards completely.
 
 ## A scout run
