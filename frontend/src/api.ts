@@ -40,7 +40,13 @@ export type JobDetail = Job & {
   events: JobEvent[];
 };
 
-export type Prompt = { id: number; name: string; body: string; feed_keywords: string };
+export type Prompt = {
+  id: number;
+  name: string;
+  body: string;
+  feed_keywords: string;
+  remote_from: string;
+};
 
 export type Schedule = {
   id: number;

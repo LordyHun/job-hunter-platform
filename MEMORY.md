@@ -4,7 +4,7 @@ Shared memory for agents working on this repository: where the project stands, t
 it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
 install and data go in the git-ignored `private/MEMORY.md`.
 
-## Current state (2026-12-05)
+## Current state (2026-12-06)
 
 **Built**
 
@@ -12,7 +12,9 @@ install and data go in the git-ignored `private/MEMORY.md`.
   backend (Python 3.15), React, Vite and Mantine on the frontend (Node 26). Postgres 19.
 - Scout runs on a Claude or ChatGPT subscription through the `claude` and `codex` CLIs, with web
   search as their only tool. Job feeds and watched career boards supply postings for the AI to
-  judge.
+  judge: seven feeds, and boards on Ashby, Greenhouse, Lever, Personio, Teamtailor and Workable.
+  A prompt's **Remote from** countries leave out, without AI, postings that clearly aren't remote
+  roles open to someone there.
 - Posting checks without AI: at the start of every run, from the Check postings button, and daily.
   Two failed checks remove a posting, one open result reopens it, and the user can mark a posting
   removed or open by hand.
@@ -24,7 +26,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 160 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 213 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -76,6 +78,55 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-06
+
+- **No python.org feed, and no timezone in the prompt.** At the owner's request the Python.org
+  feed is gone again: it has no dates, so its postings would be sent on every run. The prompt no
+  longer names the user's timezone after the date ("Today is 2026-12-06."), since a place there
+  steers the AI to local, lower-paid roles; a test checks it. Remote from now asks for the
+  countries an employer can hire you in, usually where you are registered for tax. Verified on a
+  separate project: ruff, mypy, Biome, `tsc` and 213 tests pass, and the new test fails with the
+  timezone back.
+- **Leaving out roles that aren't remote from your countries, without AI (same branch, not
+  committed).** Prompts have a new **Remote from** setting (migration `5d2c8e7a41b9`): countries,
+  checked against a list in `app/sources/remote.py`, which knows each country's areas such as
+  the EU, Europe and EMEA. When set, feed and board postings are left out before the AI only in
+  clear cases: nothing says remote (or the location says onsite or hybrid), or the location or
+  title names only other places and the description names neither the country, its areas nor
+  "anywhere". "US" and "UK" only count in capitals, so "join us" isn't a place. Postings from
+  sites that only list remote roles have a new `remote` flag and skip the first test: without
+  it, a live run dropped a Jobicy role in "Europe" and a Himalayas role open to dozens of
+  countries as not remote. The worker logs the counts. Verified on a separate project: ruff,
+  mypy, `tsc` and 212 tests pass, and 11 checks each undid one piece and saw a test fail. On
+  today's live feeds (Remotive skipped), 92 of 254 Python postings were left out for a home in an
+  EU country, and every one was read: all were limited to other countries or regions, onsite or
+  hybrid. In the browser on the test copy, the Prompts page saved "portugal, uk" as "Portugal,
+  United Kingdom" and refused "Europe" with "Unknown countries: Europe". Not tried: a real AI
+  run. Open: the owner's prompt needs its countries set after the install is rebuilt.
+- **More job sources (on branch `more-job-sources`, not committed).** The owner found issue 23
+  (the app suggesting companies) off target: they wanted the search widened to boards and
+  companies the current sources miss. New feeds: We Work Remotely's back-end RSS, Working Nomads'
+  JSON, the Python.org job board's RSS, and the newest "Ask HN: Who is hiring?" thread through
+  the HN Search API (top-level comments of the form "Company | Title | Location"). New career
+  boards: Personio (its public XML feed, read in English and in the default language, since a
+  posting's text is only in the language it was written in) and Teamtailor (`/jobs.rss`), both
+  common with European companies. XML is read with ElementTree; expat 2.9.0 in the image refuses
+  entity bombs, and a test checks that. The 60 places for the AI are now shared out: watched
+  boards first, then the feeds taking turns, each newest first. Without that, We Work Remotely's
+  full-stack feed (hundreds of big companies' jobs of every kind) filled all 60, so that feed was
+  dropped. Left out on purpose: EU Remote Jobs (its terms forbid automated access), Arbeitnow (no
+  remote Python roles in 300 jobs), SmartRecruiters (mostly large enterprises, one board had
+  5,000 roles, and its list has no descriptions), and Recruitee (needs each company's token from
+  10 February 2027). Verified on a separate project: ruff, mypy, Biome, `tsc` and 177 tests pass,
+  and 15 checks each undid one piece and saw a test fail. Each new feed was read live once, and
+  real Personio and Teamtailor boards were read and their postings checked: a real posting came
+  back open and a made-up one removed. In the browser, the Companies page took a Personio and a
+  Teamtailor link and refused a North American Teamtailor one. A prompt built for "python" on the
+  test copy sent postings from a watched Teamtailor board, Hacker News, Python.org, We Work
+  Remotely and Working Nomads. Not tried: a real AI run with the new sources. Open: Python.org's
+  feed has no dates, so its postings are sent again on every run until saved; issue 23's text
+  doesn't match this work yet; the owner's install doesn't have this code.
 
 ### 2026-12-05
 

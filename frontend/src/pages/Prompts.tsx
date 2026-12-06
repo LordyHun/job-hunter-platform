@@ -56,6 +56,13 @@ function PromptForm({ prompt, onSaved }: { prompt: Prompt | null; onSaved: () =>
           defaultValue={prompt?.feed_keywords}
           placeholder="python, fastapi"
         />
+        <TextInput
+          name="remote_from"
+          label="Remote from"
+          description="Comma-separated countries an employer can hire you in, usually where you are registered for tax, not where you happen to be. Postings from feeds and watched companies that clearly aren't remote, or are remote only from other places, are left out before the AI sees them. Leave empty to keep them all."
+          defaultValue={prompt?.remote_from}
+          placeholder="Portugal"
+        />
         <Group>
           <Button type="submit" loading={send.isPending}>
             Save

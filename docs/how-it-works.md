@@ -12,7 +12,7 @@ bookkeeping: spotting duplicates, recording history and never touching the field
 ```mermaid
 flowchart LR
     subgraph sources["Where jobs come from"]
-        feeds["Job feeds<br/>RemoteOK, Remotive,<br/>Himalayas, Jobicy"]
+        feeds["Job feeds such as<br/>RemoteOK, Himalayas<br/>and Hacker News"]
         boards["Career boards of<br/>companies you watch"]
         ai["AI web search<br/>Claude or ChatGPT"]
         you["You, with Add job"]
@@ -36,7 +36,7 @@ which decides which ones fit your prompt.
 |---|---|
 | **Jobs** | Every job, with the **Run scout now** and **Check postings** buttons. Search by company or title, sort by any column, or add a job by hand. |
 | **Job** (click a title) | The job's details, your notes and follow-up date, your application status, the posting buttons and the timeline. |
-| **Prompts** | What the scout looks for, plus the keywords used to filter job feeds. |
+| **Prompts** | What the scout looks for, the keywords used to filter job feeds, and the countries an employer can hire you in. |
 | **Schedules** | When each prompt runs, and on which AI subscription. |
 | **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
 | **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
@@ -57,11 +57,13 @@ The Jobs page has four views:
 1. **AI web search.** Each scout run sends your prompt to Claude or ChatGPT. The AI searches the web
    for roles posted since two days before the last successful run of that prompt, or in the last 7
    days if there wasn't one. The two days of overlap catch anything the last run missed.
-2. **Job feeds:** RemoteOK, Remotive, Himalayas and Jobicy. Each feed address is read at most once
-   every six hours, and their terms ask for a link back, so jobs found through a feed link to the
-   feed's page as their source.
-3. **Career boards** of companies you watch, on Ashby, Greenhouse, Lever or Workable. Every open
-   role on the board is read.
+2. **Job feeds:** RemoteOK, Remotive, Himalayas, Jobicy, We Work Remotely (back-end jobs),
+   Working Nomads, and the newest "Ask HN: Who is hiring?" thread on Hacker News, where many small
+   companies post. Each feed address is read at most once every six hours, and their terms ask for
+   a link back, so jobs found through a feed link to the feed's page as their source.
+3. **Career boards** of companies you watch, on Ashby, Greenhouse, Lever, Personio, Teamtailor or
+   Workable. Every open role on the board is read. Personio and Teamtailor are common with European
+   companies that the big job boards miss.
 4. **By hand**, with **Add job** on the Jobs page. The link is optional. Use this for LinkedIn and
    levels.fyi, which the app doesn't search because their terms forbid automated access.
 5. **The old tracker**, imported once from Excel (see [Importing the old tracker](#importing-the-old-tracker)).
@@ -70,12 +72,20 @@ Postings from feeds and boards are only passed to the AI if they:
 
 - mention one of the prompt's feed keywords in the title or description,
 - were published inside the search window,
-- aren't from an excluded company, and
+- aren't from an excluded company,
 - aren't saved already. A saved job whose posting a check removed still counts as new, because the
-  role may be advertised again.
+  role may be advertised again, and
+- may be remote roles open to you, if the prompt's **Remote from** lists the countries an employer
+  can hire you in: usually where you are registered for tax, which may not be where you are. Only clear cases are left out, without AI: a posting that never says remote (or says
+  onsite or hybrid), and one whose location or title names only other places, such as "US only",
+  while its description doesn't name your country, a region it is in (such as the EU, Europe or
+  EMEA) or "anywhere". Jobs from sites that only list remote roles, such as RemoteOK, count as
+  remote. Anything unclear goes to the AI, since leaving out a good role costs more than letting
+  a bad one through. The worker's log says how many were left out and why.
 
-The 60 newest that pass go to the AI. A prompt without feed keywords skips feeds and career boards
-completely.
+Up to 60 that pass go to the AI: postings from the boards of companies you watch first, then the
+feeds taking turns, each newest first, so a feed that lists hundreds of jobs can't fill every place.
+A prompt without feed keywords skips feeds and career boards completely.
 
 ## A scout run
 
@@ -162,7 +172,7 @@ sites counts as unclear.
 
 ```mermaid
 flowchart TD
-    start["A job with a link"] --> isboard{"Link to an Ashby, Greenhouse,<br/>Lever or Workable posting?"}
+    start["A job with a link"] --> isboard{"Link to a posting on a<br/>career board the app reads?"}
     isboard -- yes --> board["Read the company's board"]
     board -- "board can't be read" --> unclear(["unclear"])
     board --> listed{"Posting still listed?"}
