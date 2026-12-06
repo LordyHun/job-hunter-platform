@@ -199,13 +199,12 @@ def _new_postings(
 
 
 def _share_out(postings: list[Posting]) -> list[Posting]:
-    """Boards of companies you watch first, then the feeds taking turns, each newest first.
+    """Every board and feed takes turns, each newest first, with the boards you watch first.
 
-    Some feeds list hundreds of jobs a day, and they shouldn't fill every place.
+    Some feeds list hundreds of jobs a day, and some companies dozens, and one of them shouldn't
+    fill every place.
     """
-    boards = [p for p in postings if p.board_id]
-    feeds: dict[str, list[Posting]] = {}
-    for p in postings:
-        if not p.board_id:
-            feeds.setdefault(p.source, []).append(p)
-    return boards + [p for turn in zip_longest(*feeds.values()) for p in turn if p]
+    sources: dict[str, list[Posting]] = {}
+    for p in sorted(postings, key=lambda p: not p.board_id):  # keeps each source's order
+        sources.setdefault(p.source, []).append(p)
+    return [p for turn in zip_longest(*sources.values()) for p in turn if p]
