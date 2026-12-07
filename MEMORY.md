@@ -4,7 +4,7 @@ Shared memory for agents working on this repository: where the project stands, t
 it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
 install and data go in the git-ignored `private/MEMORY.md`.
 
-## Current state (2026-12-06)
+## Current state (2026-12-07)
 
 **Built**
 
@@ -22,7 +22,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
   Excel tracker, and ChatGPT plan usage on each run.
 - A detailed profile in cv-gen's structure, imported and exported as cv-gen files, sent to the
   scout without contact details, and **Tailor CV** on a job's page, which picks prepared items
-  and makes a PDF through cv-gen (2026-12-07, on a branch, not merged).
+  and makes a PDF through cv-gen (2026-12-07, pull request 44).
 - Notifications in the app, with read tracking: failed runs, new jobs, a ChatGPT plan limit 80%
   used, and follow-up dates. Docker's logs are limited to 50 MB per container.
 - Docs in `docs/`, and these agent files.
@@ -84,6 +84,11 @@ Newest first.
 
 ### 2026-12-07
 
+- **Pull request 44 merged and deployed.** cv-gen's library API was merged there first (its pull
+  request 2, with a merge commit, so the commit `uv.lock` pins is on its `main`). CI passed on
+  44, which was merged as `ac7a3c3` with the same files as the branch, and the owner's install
+  was rebuilt from `main`. Their own data is noted in `private/MEMORY.md`.
+
 - **Every CV is compact.** The owner saw 3-page CVs: compact was an
   off-by-default setting on each template, and an import set it off. cv-gen's compact layout
   replaces an "Earlier Experience" section with `compact_earlier_experience`; CVs now always use
@@ -95,7 +100,7 @@ Newest first.
   pass, with tests for both cases; on the owner's test copy their two templates and a tailored
   CV went from 3 pages to 2.
 
-- **Detailed profile from cv-gen, and Tailor CV (branch `claude/project-thread-pneeko`).** At the owner's request the
+- **Detailed profile from cv-gen, and Tailor CV (pull request 44).** At the owner's request the
   app now holds a profile in cv-gen's structure (migration `c00fd8a6babc`: `cv_profiles`,
   `cv_jobs`, `cv_roles`, `tailored_cvs` and `jobs.posting_text`). The database is the master copy;
   a cv-gen folder or zip is imported (`import-cv` or the Profile page) and exported back. Contact
