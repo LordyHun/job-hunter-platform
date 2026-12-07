@@ -5,6 +5,7 @@ requires-python = ">=3.15"
 dependencies = [
     "alembic>=1.20",
     "croniter>=7.0",
+    "cv-generator",
     "fastapi>=0.165",
     "httpx>=0.29",
     "itsdangerous>=2.2",
@@ -31,6 +32,10 @@ dev = [
 [tool.uv]
 package = false
 
+[tool.uv.sources]
+# The owner's CV renderer, pinned to a commit. A tarball needs no git in the image.
+cv-generator = { url = "https://github.com/LordyHun/cv-gen/archive/07a05cb3175d6ba5f79c728f2a58edccf70aec98.tar.gz" }
+
 [tool.ruff]
 line-length = 100
 
@@ -56,6 +61,11 @@ strict_equality = true
 warn_redundant_casts = true
 warn_unreachable = true
 warn_unused_ignores = true
+
+# cv-gen has type hints but no py.typed marker.
+[[tool.mypy.overrides]]
+module = ["cv_generator.*"]
+follow_untyped_imports = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

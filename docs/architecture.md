@@ -84,9 +84,13 @@ backend/
     notifications.py     what the worker tells the user
     importer.py          old tracker import
     time_limits.py       time limits for a fetch or a whole run
-    cli.py               create-user and import commands
+    cv_profile.py        the detailed profile: checks, import and export as cv-gen files,
+                         the summary the scout is sent
+    cv_render.py         a CV as PDF, through cv-gen
+    tailoring.py         asking the AI to pick a CV's items for one job
+    cli.py               create-user, import and import-cv commands
     api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies,
-                         notifications
+                         notifications, the detailed profile and tailored CVs
     scout/
       worker.py          the worker loop and run execution
       schedule.py        cron timing and new runs
@@ -107,6 +111,8 @@ frontend/src/
   api.ts                 types and data fetching
   labels.ts              display names and date formats
   RunScout.tsx           the run buttons on the Jobs page
+  cv.ts                  types and helpers for the detailed profile
+  SelectionEditor.tsx    picking and ordering a CV's items, for templates and tailored CVs
   pages/                 one file per page
 ```
 
@@ -236,6 +242,11 @@ erDiagram
     users ||--o{ notifications : owns
     runs |o--o{ notifications : "about"
     jobs |o--o{ notifications : "about"
+    users ||--o| cv_profiles : owns
+    users ||--o{ cv_jobs : owns
+    users ||--o{ cv_roles : owns
+    jobs ||--o{ tailored_cvs : "CVs for"
+    runs |o--o{ tailored_cvs : "picked by"
 
     users {
         int id PK
@@ -320,6 +331,7 @@ erDiagram
         text application_status
         date follow_up_on
         text notes
+        text posting_text "the feed's text, for tailoring"
         timestamptz created_at
     }
     job_events {
@@ -342,6 +354,46 @@ erDiagram
         timestamptz created_at
         timestamptz read_at "set only by the user"
     }
+    cv_profiles {
+        int id PK
+        int user_id FK "unique"
+        jsonb contact "name, address, phone, email, links"
+        jsonb candidate "cv-gen's candidate, without contact details"
+        timestamptz updated_at
+    }
+    cv_jobs {
+        int id PK
+        int user_id FK
+        text slug "cv-gen's job ID"
+        int sort_order "newest first"
+        bool hidden "left off CVs and out of prompts"
+        jsonb content "cv-gen's job file"
+        timestamptz updated_at
+    }
+    cv_roles {
+        int id PK
+        int user_id FK
+        text name "a CV template"
+        text style "a bundled stylesheet, or null"
+        bool compact
+        jsonb selection "cv-gen's role file, without paths"
+    }
+    tailored_cvs {
+        int id PK
+        int user_id FK
+        int job_id FK
+        int run_id FK "null once the run is deleted"
+        text template
+        text style
+        bool compact
+        text posting_text "what the AI was sent"
+        jsonb selection
+        text ai_note "its reasons and gaps"
+        jsonb warnings
+        bytea pdf "deferred, null until made"
+        timestamptz pdf_made_at
+        timestamptz created_at
+    }
 ```
 
 ### Constraints and deletes
@@ -358,6 +410,9 @@ erDiagram
 | `job_events.job_id` | `ON DELETE CASCADE` |
 | `notifications` unique on `(user_id, dedupe_key)` | A follow-up date or plan limit period is told once. Rows without a key don't collide |
 | `notifications.run_id`, `notifications.job_id` | `ON DELETE SET NULL`: notifications are kept |
+| `cv_profiles` unique on `user_id`, `cv_jobs` on `(user_id, slug)`, `cv_roles` on `(user_id, name)` | One profile per user, and IDs as cv-gen needs them |
+| `tailored_cvs.job_id` | Indexed, `ON DELETE CASCADE`: a job's CVs go with it |
+| `tailored_cvs.run_id` | `ON DELETE SET NULL` |
 
 ### Who writes which job columns
 
@@ -379,12 +434,12 @@ changes (see [Matching](#matching)).
 | `jobs.posting_status` | `open`, `unverified`, `removed` |
 | `jobs.application_status` | `new`, `interested`, `applied`, `screening`, `interviewing`, `offer`, `rejected`, `ghosted`, `withdrawn`, `not_proceeding` |
 | `jobs.source` | `Added by you`, `Old tracker`, a feed name such as `Remotive`, `<company> careers` for a career board, or `claude` / `codex` when the AI found the job itself |
-| `job_events.type` | `found`, `note`, `posting_removed`, `posting_reopened`, or any application status |
+| `job_events.type` | `found`, `note`, `posting_removed`, `posting_reopened`, `cv_made`, or any application status |
 | `job_events.actor` | `you`, `scout`, `posting check`, `import` |
 | `runs.provider` | `claude`, `codex`, `posting check` |
-| `runs.trigger` | `schedule`, `manual` |
+| `runs.trigger` | `schedule`, `manual`, `tailor` (picking a CV's items, with `prompt_id` null) |
 | `runs.status` | `queued`, `running`, `succeeded`, `failed` |
-| `notifications.kind` | `run_failed`, `new_jobs`, `plan_limit`, `follow_up` |
+| `notifications.kind` | `run_failed`, `new_jobs`, `plan_limit`, `follow_up`, `cv_picked` |
 | `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `personio`, `teamtailor`, `workable`, or null for an excluded company without a board |
 
 "Not found once" and "removed by you" are only labels in the frontend. The first means
@@ -401,6 +456,8 @@ Alembic migrations live in `backend/migrations/versions/`, and the api applies t
 | `e15d3a86c7b2` | `20261204_removed_jobs.py` | `runs.jobs_removed` |
 | `3b9d51f0c8a4` | `20261205_removed_by_user.py` | `jobs.removed_by_user` |
 | `976904993ceb` | `20261205_notifications.py` | `notifications` |
+| `5d2c8e7a41b9` | `20261206_remote_from.py` | `prompts.remote_from` |
+| `c00fd8a6babc` | `20261207_cv_profile.py` | `jobs.posting_text`, `cv_profiles`, `cv_jobs`, `cv_roles`, `tailored_cvs` |
 
 The README shows how to generate a new one after changing `models.py`. A test runs `alembic check`
 after upgrading an empty database, so a model change without its migration fails CI. Alembic
@@ -447,6 +504,9 @@ XML-style tags:
 
 # About the candidate
 <your profile>
+
+## Experience and skills          only when a detailed profile exists
+<headline, summary, skills, highlights, visible jobs with their items, education>
 
 # How to work and what to return
 Today is <date>. Search the web for roles posted since <date> ...
@@ -498,6 +558,9 @@ ordered so the model writes its evidence before its score.
       "contract_type": "Permanent",
       "posted_on": "2026-12-02",
       "evidence": "Opened the Greenhouse posting. It is open and lists EU countries.",
+      "matched_skills": ["Python", "PostgreSQL"],
+      "missing_requirements": ["Go"],
+      "seniority_fit": "matches",
       "fit_rationale": "The stack matches the profile.",
       "fit_score": 82
     }
@@ -515,6 +578,7 @@ ordered so the model writes its evidence before its score.
 | `jobs[].posted_on` | `YYYY-MM-DD`. Anything else is ignored |
 | `jobs[].fit_score` | Clamped to 0 to 100 |
 | `jobs[].evidence` | Saved as `details.Evidence` |
+| `jobs[].matched_skills`, `missing_requirements`, `seniority_fit` | Saved as `details["Matched skills"]`, `details.Missing` and `details.Seniority` |
 | `rechecks[].status` | `open`, `removed` or `unclear`. Only for job IDs that were in `jobs_to_recheck`, and each one counts once |
 
 Items are validated one at a time. Problems are collected in `runs.error` on a run that still
@@ -522,6 +586,36 @@ succeeds, one line each, such as `Skipped Acme: excluded company`.
 
 For Claude, `raw_output` is the `structured_output` field of the CLI's JSON result. For Codex, it is
 the file written by `--output-last-message`.
+
+### Tailoring a CV
+
+A `tailor` run sends one prompt, made by `tailoring.build_prompt`: your preferences, the base
+template, the posting's text (at most 20,000 characters), and every visible highlight and bullet
+point with its ID, in data sections escaped like the scout's. Contact details are never in it. The
+AI gets no tools: `--tools ""` for Claude, and web search switched off for Codex. Its answer
+follows `tailoring.SCHEMA`:
+
+```json
+{
+  "reasons": "The posting asks for Kafka and mentoring.",
+  "gaps": "No Go experience.",
+  "variant": "data",
+  "pages": [
+    {"number": 1, "highlights": [{"job_id": null, "id": "uptime"}], "jobs": []},
+    {"number": 2, "highlights": [], "jobs": [
+      {"id": "acme-rockets", "bullet_points": ["streams", "mentor"], "highlight_bullet_positions": []}
+    ]}
+  ]
+}
+```
+
+`clean_choice` turns it into a cv-gen role. Page numbers and section titles come from the template,
+an unknown variant falls back to the template's, and unknown or hidden items are left out with a
+warning. The result is then checked by cv-gen. Warnings go to `tailored_cvs.warnings` and the run's
+`error`, and the reasons to its `summary`.
+
+The posting's text is the one you pasted, else `jobs.posting_text` if it has at least 200
+characters, else the job's page read once through the same address checks as posting checks.
 
 ### Postings from feeds and boards
 
@@ -698,6 +792,18 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `GET /notifications` | | `{unread, items}`: how many of all are unread, and the latest 100, newest first |
 | `POST /notifications/{id}/read` | | Notification, with `read_at` set. Reading it again keeps the first time |
 | `POST /notifications/read-all` | | 204 |
+| `GET /profile/cv` | | `{exists, contact, candidate, jobs, templates, styles}` |
+| `PUT /profile/cv/contact`, `PUT /profile/cv/candidate` | the object | The profile. Contact fields sent with the candidate are dropped |
+| `PUT /profile/cv/jobs/{slug}`, `DELETE /profile/cv/jobs/{slug}` | `{slug, hidden, content}` | The profile. A new `slug` renames the job, refused while a template uses it |
+| `PUT /profile/cv/job-order` | list of slugs | The profile |
+| `PUT /profile/cv/templates/{name}`, `DELETE /profile/cv/templates/{name}` | `{name, style, compact, selection}` | The profile. A new `name` renames it |
+| `GET /profile/cv/templates/{name}/pdf` | | The template as a PDF |
+| `POST /profile/cv/import?dry_run=` | a zip of a cv-gen folder | `{saved, jobs, templates, notes}`. Replaces the whole profile |
+| `GET /profile/cv/export` | | A zip in cv-gen's layout |
+| `GET /jobs/{id}/cvs`, `POST /jobs/{id}/cvs` | `{template, provider, model?, posting_text?}` | TailoredCv list, or 201 TailoredCv with a queued `tailor` run |
+| `PUT /jobs/{id}/cvs/{cv_id}` | `{selection, style, compact}` | TailoredCv. Clears the PDF |
+| `POST /jobs/{id}/cvs/{cv_id}/pdf`, `GET` the same | | TailoredCv after making the PDF, or the PDF |
+| `DELETE /jobs/{id}/cvs/{cv_id}` | | 204. A queued run of it goes too |
 | `GET /companies` | | Company list |
 | `POST /companies` | `{name, board_url?, excluded, excluded_reason?}` | Company. Adds or updates by name. A watched company needs a supported board link |
 | `DELETE /companies/{id}` | | 204 |
@@ -805,3 +911,4 @@ Remove the filter once an upgrade of FastAPI includes the fix.
 | `test_importer.py` | The tracker import |
 | `test_notifications.py` | Each kind of notification, telling things once, never failing a run for them, and the API |
 | `test_migrations.py` | The migrations match the models |
+| `test_cv.py` | Importing and exporting cv-gen files, checks of hidden and deleted items, no contact details in prompts, the profile and tailoring APIs, the whole tailor run |

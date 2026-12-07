@@ -35,13 +35,13 @@ which decides which ones fit your prompt.
 | Page | What it's for |
 |---|---|
 | **Jobs** | Every job, with the **Run scout now** and **Check postings** buttons. Search by company or title, sort by any column, or add a job by hand. |
-| **Job** (click a title) | The job's details, your notes and follow-up date, your application status, the posting buttons and the timeline. |
+| **Job** (click a title) | The job's details, your notes and follow-up date, your application status, the posting buttons, tailored CVs and the timeline. |
 | **Prompts** | What the scout looks for, the keywords used to filter job feeds, and the countries an employer can hire you in. |
 | **Schedules** | When each prompt runs, and on which AI subscription. |
 | **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
 | **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
 | **Companies** | Companies whose career boards you watch, and companies you never want to see. **Exclude company** on a job's page adds its company to the second list. |
-| **Profile** | Text about you that is added to every prompt, and your timezone. |
+| **Profile** | Your preferences, which go with every prompt, your timezone, and your detailed profile: skills, past jobs, CV templates and contact details, in [cv-gen](https://github.com/LordyHun/cv-gen)'s format. |
 
 The Jobs page has four views:
 
@@ -126,7 +126,7 @@ The prompt is built from your own text plus sections the app adds:
 | Part | Content |
 |---|---|
 | Your prompt | The text from the Prompts page |
-| About the candidate | Your profile text |
+| About the candidate | Your preferences, then a summary of your detailed profile: headline, summary, skills, highlights, and each job that isn't hidden with its technologies and bullet points. Never your contact details or wording variants |
 | How to work | Today's date, the search window, and rules: return only roles that fit, confirm each on the employer's own page, never open LinkedIn or levels.fyi, use null for anything unverified |
 | `excluded_companies` | Companies you excluded |
 | `known_jobs` | Your 150 newest jobs, so the AI doesn't return them again. Jobs a check removed are left out, so a role advertised again can be found |
@@ -336,8 +336,56 @@ monitoring for that is planned separately.
 - **The app is only reachable from your own devices.** It listens on the Pi itself, and
   `tailscale serve` makes it available over HTTPS on your tailnet. Logins last 30 days. Job sites
   you open from the app aren't told its address.
-- **Keep contact details out of your profile.** It's sent with every prompt, and the AI visits web
-  pages while it works.
+- **Contact details stay out of prompts.** Your preferences and the summary of your profile go
+  with every prompt, and the AI visits web pages while it works, so keep contact details out of
+  your preferences. The detailed profile keeps them apart, and only a CV's PDF gets them.
+- **Tailoring has no tools.** The AI that picks a CV's items can't search, fetch pages or run
+  anything, so text planted in a posting has nowhere to send your profile.
+- **CV PDFs load nothing from outside.** Images and links to files in your profile's text are
+  never read while a PDF is made.
+
+## Your detailed profile
+
+The Profile page keeps your experience in the same shape as cv-gen, the CV generator: a summary
+with skills and highlights, one entry per past job with its technologies, highlights and bullet
+points, wording variants of the headline, summary and skills, and CV templates that pick which items
+go on a CV and in what order. Every change is checked with cv-gen's own rules, so a template can't
+use a bullet point that was deleted or a job that is hidden.
+
+- **Import and export.** Import a zip of cv-gen's data folder (`main.json`, `jobs/` and `roles/`)
+  on the Profile page, or with `python -m app.cli import-cv`. It replaces the profile here.
+  Export gives the same layout back, for the `cv-generator` command.
+- **Hidden jobs** never go on a CV and are never sent to an AI.
+- **In scout runs,** a summary of the profile goes with your preferences, and the AI says which of
+  your skills a role asks for, what it requires that you don't show, and whether its level is
+  below, at or above yours. These show on the job's page. Postings that name more of your skills
+  are sent to the AI first, within each source's turn.
+
+## Tailoring a CV
+
+The **Tailor CV** button on a job's page starts from a CV template and asks an AI, Claude or
+ChatGPT as you choose, to pick from your prepared items. It writes no text: it chooses which
+highlights and bullet points suit the posting, in which order, and which existing wording variant
+to use.
+
+```mermaid
+flowchart LR
+    A["Tailor CV"] --> B["Posting text: saved with the job,<br/>read from its page, or pasted"]
+    B --> C["AI picks items by ID,<br/>no tools"]
+    C --> D["Code drops unknown or hidden items,<br/>cv-gen checks the rest"]
+    D --> E["You change the picks if you like"]
+    E --> F["Make PDF: cv-gen adds your<br/>contact details and renders it"]
+```
+
+1. The worker runs it like a scout run, one at a time, and it shows on the Runs page as Tailor CV.
+   The posting's text comes from the job feed or career board it was found on. Otherwise its page
+   is read, and if that fails the run says so and you can paste the posting.
+2. The AI's note says why it picked what it did, and what the posting asks for that none of your
+   items show. Items it named that don't exist are listed as warnings. A notification says when
+   the picks are ready.
+3. **Change the picks** ticks items in or out and moves them up or down, as on a template.
+4. **Make PDF** renders it with the template's style. The timeline gets a "CV made" entry, once
+   per CV. Changing the picks again drops the old PDF.
 
 ## Importing the old tracker
 

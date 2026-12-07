@@ -95,7 +95,7 @@ export type Company = {
 
 export type AppNotification = {
   id: number;
-  kind: "run_failed" | "plan_limit" | "new_jobs" | "follow_up";
+  kind: "run_failed" | "plan_limit" | "new_jobs" | "follow_up" | "cv_picked";
   title: string;
   body: string;
   run_id: number | null;

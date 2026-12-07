@@ -30,7 +30,13 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --locked --no-dev
 COPY backend/ LICENSE ./
 
-FROM base AS tests
+# WeasyPrint, which renders CVs, needs Pango, and cv-gen's styles use DejaVu fonts.
+FROM base AS pdf
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM pdf AS tests
 RUN uv sync --locked
 CMD ["pytest", "-q", "-p", "no:cacheprovider"]
 
@@ -45,7 +51,7 @@ RUN install -d -o app -g app /home/app/.codex
 USER app
 CMD ["python", "-m", "app.scout.worker"]
 
-FROM base AS api
+FROM pdf AS api
 COPY --from=frontend /frontend/dist /app/static
 USER app
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

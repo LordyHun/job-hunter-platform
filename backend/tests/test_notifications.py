@@ -31,6 +31,9 @@ def found(company: str, fit: int) -> dict:
         "contract_type": None,
         "posted_on": None,
         "evidence": "Read the posting",
+        "matched_skills": ["Python"],
+        "missing_requirements": [],
+        "seniority_fit": "matches",
         "fit_rationale": "Python",
         "fit_score": fit,
     }

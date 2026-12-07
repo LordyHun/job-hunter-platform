@@ -8,8 +8,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Job, JobEvent, Notification, Run, User, now
-from app.scout.schedule import POSTING_CHECK
+from app.models import Job, JobEvent, Notification, Run, TailoredCv, User, now
+from app.scout.schedule import POSTING_CHECK, TAILOR
 
 PLAN_LIMIT_PERCENT = 80
 # A follow-up date missed while the worker was down still counts for this long.
@@ -53,7 +53,9 @@ def notify(
 
 def after_run(db: Session, run: Run) -> None:
     """For a run that has finished and been saved."""
-    if run.status == "failed":
+    if run.trigger == TAILOR:
+        _tailored(db, run)
+    elif run.status == "failed":
         name = "Posting check" if run.provider == POSTING_CHECK else "Scout run"
         error = (run.error or "No error message")[:BODY_LENGTH]
         notify(db, run.user_id, "run_failed", f"{name} failed", error, run_id=run.id)
@@ -61,6 +63,19 @@ def after_run(db: Session, run: Run) -> None:
         _new_jobs(db, run)
     if run.usage_after:
         _plan_limit(db, run, run.usage_after)
+
+
+def _tailored(db: Session, run: Run) -> None:
+    cv = db.scalar(select(TailoredCv).where(TailoredCv.run_id == run.id))
+    job = db.get(Job, cv.job_id) if cv else None
+    where = f" for {job.company}: {job.title}" if job else ""
+    if run.status == "failed":
+        error = (run.error or "No error message")[:BODY_LENGTH]
+        notify(db, run.user_id, "run_failed", f"Picking a CV failed{where}", error, run_id=run.id)
+    else:
+        title = f"CV picked{where}"
+        body = "Review the picks and make the PDF on the job's page."
+        notify(db, run.user_id, "cv_picked", title, body, job_id=job.id if job else None)
 
 
 def _new_jobs(db: Session, run: Run) -> None:

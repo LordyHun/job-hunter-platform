@@ -5,7 +5,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.staticfiles import StaticFiles
 
-from app.api import account, companies, jobs, notifications, prompts, schedules
+from app.api import account, companies, cv, jobs, notifications, prompts, schedules, tailored
 from app.config import settings
 
 app = FastAPI(title="Job hunter", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -16,7 +16,7 @@ app.add_middleware(
     same_site="strict",
     max_age=30 * 24 * 3600,
 )
-for module in (account, jobs, prompts, schedules, companies, notifications):
+for module in (account, jobs, prompts, schedules, companies, notifications, cv, tailored):
     app.include_router(module.router, prefix="/api")
 
 
