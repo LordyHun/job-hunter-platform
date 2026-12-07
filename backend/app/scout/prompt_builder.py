@@ -1,7 +1,8 @@
 import json
 import logging
+import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -12,6 +13,7 @@ import httpx
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app import cv_profile
 from app.identity import company_key
 from app.jobs import find_job
 from app.models import Company, Job, Run, now
@@ -34,6 +36,8 @@ TEMPLATE = """\
 
 {profile}
 
+{experience}
+
 # How to work and what to return
 
 Today is {today}. Search the web for roles posted since {since} that meet the \
@@ -44,6 +48,8 @@ criteria above, and judge the listed new_postings by the same criteria.
 - Never open pages on {blocked}, because their terms forbid automated access. \
 Find the employer's own posting instead, or leave the role out.
 - Never guess. Use null for anything you could not verify.
+- Judge fit against the candidate's experience and skills above. A requirement the candidate \
+doesn't meet lowers the score most.
 - Never return a role from excluded_companies. Return one from known_jobs only if something \
 important changed, such as pay now being published.
 - For each job in jobs_to_recheck, open its link and report whether it is still open.
@@ -95,12 +101,20 @@ def build_prompt(db: Session, run: Run) -> Brief:
     rechecks = _jobs_to_recheck(db, run)
     keywords = [k.strip().lower() for k in prompt.feed_keywords.split(",") if k.strip()]
     home = countries(prompt.remote_from)
-    postings = _new_postings(db, user.id, keywords, companies, since, home) if keywords else []
+    # Contact details are never read here: the scout visits web pages while it works.
+    detailed = cv_profile.load(db, user) if cv_profile.exists(db, user) else None
+    terms = cv_profile.skill_terms(detailed) if detailed else set()
+    postings = (
+        _new_postings(db, user.id, keywords, companies, since, home, terms) if keywords else []
+    )
 
     text = TEMPLATE.format(
         body=prompt.body.strip(),
         blocked=f"{', '.join(BLOCKED_DOMAINS[:-1])} or {BLOCKED_DOMAINS[-1]}",
         profile=user.profile.strip() or "Nothing provided.",
+        experience=(
+            f"## Experience and skills\n\n{cv_profile.digest(detailed)}" if detailed else ""
+        ),
         today=now().astimezone(ZoneInfo(user.timezone)).date(),
         since=since.astimezone(ZoneInfo(user.timezone)).date(),
         excluded=_lines(c.name for c in excluded),
@@ -165,6 +179,7 @@ def _new_postings(
     companies: Sequence[Company],
     since: datetime,
     home: list[str],
+    terms: Set[str] = frozenset(),
 ) -> list[Posting]:
     postings = []
     for company in companies:
@@ -195,16 +210,26 @@ def _new_postings(
         seen.add(key)
     if left:
         log.info("Postings left out before the AI: %s", dict(left))
-    return _share_out(fresh)[:MAX_POSTINGS]
+    return _share_out(fresh, terms)[:MAX_POSTINGS]
 
 
-def _share_out(postings: list[Posting]) -> list[Posting]:
-    """Every board and feed takes turns, each newest first, with the boards you watch first.
+def _share_out(postings: list[Posting], terms: Set[str] = frozenset()) -> list[Posting]:
+    """Every board and feed takes turns, with the boards you watch first. Within each, postings
+    naming more of your skills come first, then the newest.
 
     Some feeds list hundreds of jobs a day, and some companies dozens, and one of them shouldn't
     fill every place.
     """
     sources: dict[str, list[Posting]] = {}
-    for p in sorted(postings, key=lambda p: not p.board_id):  # keeps each source's order
+    # Sorting keeps the order of postings that tie, which is newest first.
+    for p in sorted(postings, key=lambda p: (not p.board_id, -skill_matches(p, terms))):
         sources.setdefault(p.source, []).append(p)
     return [p for turn in zip_longest(*sources.values()) for p in turn if p]
+
+
+def skill_matches(posting: Posting, terms: Set[str]) -> int:
+    """How many of the skills a posting's title and description name, as whole words."""
+    text = f"{posting.title} {posting.description}".lower()
+    return sum(
+        1 for term in terms if re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", text)
+    )

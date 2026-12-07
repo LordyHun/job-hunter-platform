@@ -31,6 +31,13 @@ class FoundJob(BaseModel):
     contract_type: str | None
     posted_on: str | None = Field(description="YYYY-MM-DD")
     evidence: str = Field(description="What you verified, and on which pages")
+    matched_skills: list[str] = Field(description="The candidate's skills the role asks for")
+    missing_requirements: list[str] = Field(
+        description="What the role requires that the candidate's experience doesn't show"
+    )
+    seniority_fit: Literal["below", "matches", "above"] = Field(
+        description="The role's level against the candidate's"
+    )
     fit_rationale: str
     fit_score: int = Field(description="0 to 100")
 
@@ -52,6 +59,8 @@ class ScoutResult(BaseModel):
 
 
 SCHEMA = json.dumps(ScoutResult.model_json_schema())
+# Kept with a new job, for tailoring a CV to it later.
+POSTING_TEXT_LENGTH = 20_000
 
 
 def _valid(model: type[BaseModel], items: list, problems: list[str]) -> list:
@@ -107,6 +116,8 @@ def save_results(
 def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -> str | None:
     """Returns why the job was skipped, if it was."""
     job = find_job(db, run.user_id, found.company, found.title, found.url)
+    number = found.listed_posting
+    listed = postings[number - 1] if number and 0 < number <= len(postings) else None
     if job and job.removed_by_user:
         return f"Skipped {found.company}: you marked this job removed"
     if job:
@@ -115,8 +126,6 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
             job.url, job.link_key = found.url, link_key(found.url)
         record_check(job, "open", "scout")
     else:
-        number = found.listed_posting
-        listed = postings[number - 1] if number and 0 < number <= len(postings) else None
         job = new_job(
             run.user_id,
             found.company,
@@ -141,8 +150,18 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
     for field, value in facts.items():
         if value:
             setattr(job, field, value)
+    if listed and listed.description:
+        job.posting_text = listed.description[:POSTING_TEXT_LENGTH]
     job.fit_score = min(max(found.fit_score, 0), 100)
     job.fit_rationale = found.fit_rationale
-    job.details = {**job.details, "Evidence": found.evidence}
+    job.details = {
+        **job.details,
+        "Evidence": found.evidence,
+        "Matched skills": ", ".join(found.matched_skills) or "None named",
+        "Missing": ", ".join(found.missing_requirements) or "Nothing named",
+        "Seniority": {"below": "Below yours", "matches": "Matches yours", "above": "Above yours"}[
+            found.seniority_fit
+        ],
+    }
     db.flush()  # so a duplicate later in the same answer finds this job
     return None

@@ -20,6 +20,9 @@ install and data go in the git-ignored `private/MEMORY.md`.
   removed or open by hand.
 - A timeline per job, application status from the timeline, duplicate detection, import of the old
   Excel tracker, and ChatGPT plan usage on each run.
+- A detailed profile in cv-gen's structure, imported and exported as cv-gen files, sent to the
+  scout without contact details, and **Tailor CV** on a job's page, which picks prepared items
+  and makes a PDF through cv-gen (2026-12-07, on a branch, not merged).
 - Notifications in the app, with read tracking: failed runs, new jobs, a ChatGPT plan limit 80%
   used, and follow-up dates. Docker's logs are limited to 50 MB per container.
 - Docs in `docs/`, and these agent files.
@@ -78,6 +81,40 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-07
+
+- **Every CV is compact.** The owner saw 3-page CVs: compact was an
+  off-by-default setting on each template, and an import set it off. cv-gen's compact layout
+  replaces an "Earlier Experience" section with `compact_earlier_experience`; CVs now always use
+  it when the profile has the summary and the template has that section, and otherwise say "Not
+  compact". The setting is gone from the tables (the unmerged migration `c00fd8a6babc` was
+  edited; it had only been applied to test copies), the API and the pages. A compact tailoring
+  prompt tells the AI to leave that page empty, and the template's version is kept. New
+  templates get an Earlier Experience page. Verified: ruff, mypy, Biome, `tsc` and 235 tests
+  pass, with tests for both cases; on the owner's test copy their two templates and a tailored
+  CV went from 3 pages to 2.
+
+- **Detailed profile from cv-gen, and Tailor CV (branch `claude/project-thread-pneeko`).** At the owner's request the
+  app now holds a profile in cv-gen's structure (migration `c00fd8a6babc`: `cv_profiles`,
+  `cv_jobs`, `cv_roles`, `tailored_cvs` and `jobs.posting_text`). The database is the master copy;
+  a cv-gen folder or zip is imported (`import-cv` or the Profile page) and exported back. Contact
+  details are kept apart and never sent to an AI. The Profile page has tabs for summary and skills,
+  experience (with hiding a job), CV templates with a PDF preview, contact details, and import and
+  export. The scout prompt gets a summary of the profile, postings naming more of its skills go
+  first, and the answer adds `matched_skills`, `missing_requirements` and `seniority_fit`. A job's
+  page has **Tailor CV**: a `tailor` run, with the AI chosen each time and no tools, picks and
+  orders prepared highlights, bullet points and a wording variant from a template, never rewording;
+  the picks can be changed before **Make PDF**, rendered by cv-gen, which is now a dependency
+  (a library API on its branch `claude/library-api`, `07a05cb`). Verified on a separate project:
+  ruff, mypy, Biome, `tsc`, the frontend build and 233 tests pass. In the browser on the test copy
+  with made-up data: a zip import, a saved headline, hiding a job, a template PDF, and a tailor run
+  through the worker's own code with only the AI's answer staged. The prompt had the posting and
+  none of the contact details or the hidden job, the card showed reasons, gaps and warnings, a
+  "CV picked" notification came, an unticked bullet point left the PDF, and an export imported
+  again. The cv-gen commit is pushed and `uv.lock` points at its GitHub tarball; the images built
+  from these files passed the tests, started, and ran both AI tools. Open: a job's hidden flag isn't in the export, as cv-gen has none;
+  no real AI run; keyword suggestions and rescoring jobs on demand aren't built.
 
 ### 2026-12-06
 

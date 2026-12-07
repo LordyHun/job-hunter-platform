@@ -14,16 +14,17 @@ DENIED = ",".join(
 )
 
 
-def run(prompt: str, model: str | None) -> str:
+def run(prompt: str, model: str | None, schema: str = SCHEMA, web: bool = True) -> str:
+    """Without `web`, Claude has no tools at all."""
     token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
     if not token:
         raise RunnerError("Claude is not logged in: set CLAUDE_CODE_OAUTH_TOKEN in .env")
     args = [
         "claude", "--print",
         "--output-format", "json",
-        "--json-schema", SCHEMA,
-        "--tools", "WebSearch,WebFetch",
-        "--allowedTools", "WebSearch,WebFetch",
+        "--json-schema", schema,
+        "--tools", "WebSearch,WebFetch" if web else "",
+        "--allowedTools", "WebSearch,WebFetch" if web else "",
         "--disallowedTools", DENIED,
         "--permission-mode", "dontAsk",
         "--strict-mcp-config",

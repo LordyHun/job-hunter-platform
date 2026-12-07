@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session
 
 from app import notifications
 from app.db import SessionLocal, engine
-from app.models import Run, Schedule, User, now
+from app.models import Run, Schedule, TailoredCv, User, now
 from app.scout.prompt_builder import build_prompt
 from app.scout.results import save_results
 from app.scout.runners import claude, codex
-from app.scout.schedule import ACTIVE, POSTING_CHECK, new_run, next_run
+from app.scout.schedule import ACTIVE, POSTING_CHECK, TAILOR, new_run, next_run
 from app.sources.posting_check import check_postings
+from app.tailoring import tailor
 from app.time_limits import RunTooLong, time_limit
 
 log = logging.getLogger("worker")
@@ -83,20 +84,35 @@ def ask_ai(db: Session, run: Run) -> None:
     save_results(db, run, run.raw_output, brief.postings, brief.rechecks)
 
 
+def scout(db: Session, run: Run) -> None:
+    # First, so that the AI only has to recheck the pages this can't read.
+    outcomes = check_postings(db, run.user)
+    run.jobs_removed = outcomes["removed"]
+    if run.provider == POSTING_CHECK:
+        run.jobs_updated = outcomes["still open"]
+        run.summary = " ".join(f"{k.capitalize()}: {n}." for k, n in outcomes.most_common())
+    else:
+        ask_ai(db, run)
+
+
+def pick_cv(db: Session, run: Run) -> None:
+    cv = db.scalar(select(TailoredCv).where(TailoredCv.run_id == run.id))
+    if not cv:
+        raise ValueError("The CV for this run was deleted")
+    run.usage_before = plan_usage(run.provider)
+    tailor(db, run, cv)
+
+
 def execute(db: Session, run: Run) -> None:
     run.status, run.started_at = "running", now()
     db.commit()
     log.info("Run %s started with %s", run.id, run.provider)
     try:
         with time_limit(RUN_SECONDS, RunTooLong(f"Stopped after {RUN_SECONDS // 60} minutes")):
-            # First, so that the AI only has to recheck the pages this can't read.
-            outcomes = check_postings(db, run.user)
-            run.jobs_removed = outcomes["removed"]
-            if run.provider == POSTING_CHECK:
-                run.jobs_updated = outcomes["still open"]
-                run.summary = " ".join(f"{k.capitalize()}: {n}." for k, n in outcomes.most_common())
+            if run.trigger == TAILOR:
+                pick_cv(db, run)
             else:
-                ask_ai(db, run)
+                scout(db, run)
         run.status = "succeeded"
     except (Exception, RunTooLong) as e:
         log.exception("Run %s failed", run.id)

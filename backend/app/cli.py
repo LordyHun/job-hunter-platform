@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
+from app import cv_profile
 from app.auth import password_hash
 from app.db import SessionLocal
 from app.importer import import_prompt, import_tracker
@@ -47,6 +48,25 @@ def import_folder(db, args) -> None:
         print("-", import_prompt(db, user, prompt, args.feed_keywords))
 
 
+def import_cv(db, args) -> None:
+    user = db.scalar(select(User))
+    if not user:
+        sys.exit("Create a user first")
+    try:
+        imported = cv_profile.from_folder(args.folder)
+        if not args.dry_run:
+            cv_profile.save(db, user, imported.profile)
+    except cv_profile.ProfileProblem as e:
+        sys.exit(str(e))
+    profile = imported.profile
+    print(
+        f"{'Would import' if args.dry_run else 'Imported'} {len(profile.jobs)} jobs and "
+        f"{len(profile.roles)} templates ({', '.join(profile.roles) or 'none'})"
+    )
+    for note in imported.notes:
+        print("-", note)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(required=True)
@@ -60,6 +80,13 @@ def main() -> None:
     import_.add_argument("folder", type=Path)
     import_.add_argument("--feed-keywords", default="")
     import_.set_defaults(run=import_folder)
+
+    cv = commands.add_parser(
+        "import-cv", help="replace the detailed profile with cv-gen's main.json, jobs and roles"
+    )
+    cv.add_argument("folder", type=Path)
+    cv.add_argument("--dry-run", action="store_true", help="check and count, but save nothing")
+    cv.set_defaults(run=import_cv)
 
     args = parser.parse_args()
     with SessionLocal() as db:

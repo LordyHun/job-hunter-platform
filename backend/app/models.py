@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 from typing import ClassVar
 
-from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
+from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
@@ -141,6 +141,8 @@ class Job(Base):
     removed_by_user: Mapped[bool] = mapped_column(default=False)
     last_checked_at: Mapped[datetime | None]
     details: Mapped[dict] = mapped_column(default=dict)
+    # The posting's text from a job feed or career board, for tailoring a CV to it.
+    posting_text: Mapped[str | None]
 
     # Written only by the user, or by the import for a new job.
     application_status: Mapped[str] = mapped_column(default="new")
@@ -181,7 +183,7 @@ class Notification(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    kind: Mapped[str]  # run_failed, plan_limit, new_jobs or follow_up
+    kind: Mapped[str]  # run_failed, plan_limit, new_jobs, follow_up or cv_picked
     title: Mapped[str]
     body: Mapped[str] = mapped_column(default="")
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
@@ -191,3 +193,74 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
     # Written only by the user.
     read_at: Mapped[datetime | None]
+
+
+class CvProfile(Base):
+    """The candidate's detailed profile, in the shape of cv-gen's main.json.
+
+    `contact` holds the name, address, phone, email and links, which only the PDF step reads:
+    they are never sent to an AI. `candidate` holds the rest of main.json's candidate object.
+    """
+
+    __tablename__ = "cv_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    contact: Mapped[dict] = mapped_column(default=dict)
+    candidate: Mapped[dict] = mapped_column(default=dict)
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
+class CvJob(Base):
+    """One past job, in the shape of a cv-gen job file. `slug` is its file name and ID."""
+
+    __tablename__ = "cv_jobs"
+    __table_args__ = (UniqueConstraint("user_id", "slug"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    slug: Mapped[str]
+    sort_order: Mapped[int] = mapped_column(default=0)
+    # Never put on a CV or sent to an AI.
+    hidden: Mapped[bool] = mapped_column(default=False)
+    content: Mapped[dict] = mapped_column(default=dict)
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
+class CvRole(Base):
+    """A base CV template: a cv-gen role file's selection, without its file paths."""
+
+    __tablename__ = "cv_roles"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str]  # the role file's name, such as "general"
+    # One of cv-gen's bundled stylesheets, or None for its plain style.
+    style: Mapped[str | None]
+    # The role file's "role", "variant" and "pages".
+    selection: Mapped[dict] = mapped_column(default=dict)
+
+
+class TailoredCv(Base):
+    """A CV picked for one job: an AI's choice of prepared items, which the user can change."""
+
+    __tablename__ = "tailored_cvs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    template: Mapped[str]  # the base template's name
+    style: Mapped[str | None]
+    # The posting as sent to the AI, kept so a choice can be understood later.
+    posting_text: Mapped[str | None]
+    # cv-gen's role shape: "role", "variant" and "pages". Empty until the AI has chosen.
+    selection: Mapped[dict] = mapped_column(default=dict)
+    # Why the AI chose as it did, and what the posting asks for that the profile lacks.
+    ai_note: Mapped[str | None]
+    # Items the AI named that don't exist or may not be used, and the renderer's layout warnings.
+    warnings: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    pdf_made_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(default=now)

@@ -81,6 +81,15 @@ Put the `.xlsx` tracker and `.md` prompt in `old_stuff/`, which git ignores. Run
 docker compose run --rm -v "$PWD/old_stuff:/import:ro" api python -m app.cli import /import --feed-keywords python
 ```
 
+## Import a cv-gen profile
+
+The Profile page imports a zip of [cv-gen](https://github.com/LordyHun/cv-gen)'s data folder. To
+import the folder itself instead, mount it read-only. `--dry-run` checks it and saves nothing:
+
+```bash
+docker compose run --rm -v "/path/to/cv_source:/import:ro" api python -m app.cli import-cv /import --dry-run
+```
+
 ## Logs
 
 ```bash
@@ -140,5 +149,8 @@ The tests fail while the models differ from the migrations.
 
 [remote-ledger](https://github.com/dark-matter08/remote-ledger) was one of the inspirations for this
 project, and one of the things I checked out before starting work on it.
+
+CVs are rendered by [cv-gen](https://github.com/LordyHun/cv-gen), the author's own CV generator,
+installed as a library. The detailed profile uses its JSON format.
 
 This project is licensed under the GPL-3.0.

@@ -15,21 +15,22 @@ DISABLED = [
 ]  # fmt: skip
 
 
-def run(prompt: str, model: str | None) -> str:
+def run(prompt: str, model: str | None, schema: str = SCHEMA, web: bool = True) -> str:
+    """Without `web`, ChatGPT has no tools at all."""
     if not Path(os.environ["CODEX_HOME"], "auth.json").exists():
         raise RunnerError("ChatGPT is not logged in: see 'Log in to the AI tools' in README.md")
     with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as files:
-        schema, answer = Path(files, "schema.json"), Path(files, "answer.json")
-        schema.write_text(SCHEMA)
+        schema_file, answer = Path(files, "schema.json"), Path(files, "answer.json")
+        schema_file.write_text(schema)
         args = [
             "codex", "exec",
             "--ephemeral",
             "--ignore-user-config",
             "--skip-git-repo-check",
             "--sandbox", "read-only",
-            "--config", 'web_search="live"',
+            "--config", f'web_search="{"live" if web else "disabled"}"',
             "--config", 'cli_auth_credentials_store="file"',
-            "--output-schema", str(schema),
+            "--output-schema", str(schema_file),
             "--output-last-message", str(answer),
         ]  # fmt: skip
         for feature in DISABLED:

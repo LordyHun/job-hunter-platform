@@ -21,6 +21,7 @@ import { Link, useParams } from "react-router";
 import { type JobDetail, type JobEvent, useApi, useSend } from "../api";
 import { EVENTS, formatDate, formatTime, statusOptions } from "../labels";
 import { Fit, Posting, StatusSelect } from "./Jobs";
+import { TailoredCvs } from "./TailoredCvs";
 
 export function Job() {
   const { id } = useParams();
@@ -65,6 +66,7 @@ export function Job() {
         <Grid.Col span={{ base: 12, md: 7 }}>
           <Stack>
             <Notes key={job.id} job={job} />
+            <TailoredCvs jobId={job.id} />
             <Card withBorder>
               <Stack gap="sm">
                 {Object.entries(facts).map(

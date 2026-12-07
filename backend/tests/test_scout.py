@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import func, select
 
+from app import tailoring
 from app.jobs import add_event, new_job
 from app.models import Company, Job, Run, now
 from app.scout import prompt_builder, worker
@@ -26,6 +27,9 @@ def found(**changes) -> dict:
         "contract_type": None,
         "posted_on": "2026-05-01",
         "evidence": "Read the posting",
+        "matched_skills": ["Python"],
+        "missing_requirements": [],
+        "seniority_fit": "matches",
         "fit_rationale": "Python",
         "fit_score": 90,
     } | changes
@@ -267,6 +271,7 @@ def test_schema_meets_openai_strict_rules():
                 check(value)
 
     check(json.loads(SCHEMA))
+    check(json.loads(tailoring.SCHEMA))
     assert Job.application_status.key not in SCHEMA
 
 
