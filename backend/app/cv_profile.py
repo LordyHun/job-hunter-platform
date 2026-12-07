@@ -48,7 +48,6 @@ class Profile:
     hidden: set[str] = field(default_factory=set)
     roles: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> selection
     styles: dict[str, str | None] = field(default_factory=dict)
-    compact: dict[str, bool] = field(default_factory=dict)
 
     def main(self, with_contact: bool = True) -> dict[str, Any]:
         contact = self.contact if with_contact else {}
@@ -71,8 +70,22 @@ def load(db: Session, user: User) -> Profile:
         hidden={job.slug for job in jobs if job.hidden},
         roles={role.name: dict(role.selection) for role in roles},
         styles={role.name: role.style for role in roles},
-        compact={role.name: role.compact for role in roles},
     )
+
+
+def is_compact(profile: Profile, selection: Mapping[str, Any]) -> bool:
+    """Whether a CV can be rendered compact, as every CV is when it can.
+
+    cv-gen's compact layout replaces an "Earlier Experience" section with the profile's
+    compact_earlier_experience summary, so it needs both.
+    """
+    return "compact_earlier_experience" in profile.candidate and any(
+        is_earlier_experience(page) for page in selection.get("pages", [])[1:]
+    )
+
+
+def is_earlier_experience(page: Mapping[str, Any]) -> bool:
+    return str(page.get("section_title") or "").casefold() == "earlier experience"
 
 
 def exists(db: Session, user: User) -> bool:
@@ -155,7 +168,6 @@ def save(db: Session, user: User, profile: Profile) -> None:
         role = stored_roles.pop(name, None) or CvRole(user_id=user.id, name=name)
         role.selection = selection
         role.style = profile.styles.get(name)
-        role.compact = profile.compact.get(name, False)
         db.add(role)
     for gone_role in stored_roles.values():
         db.delete(gone_role)

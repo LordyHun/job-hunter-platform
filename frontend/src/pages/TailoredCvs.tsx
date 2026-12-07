@@ -130,12 +130,9 @@ function CvCard({ jobId, cv, profile }: { jobId: number; cv: TailoredCv; profile
   const send = useSend();
   const path = `/jobs/${jobId}/cvs/${cv.id}`;
   const [selection, setSelection] = useState<Selection>(cv.selection);
-  const [style, setStyle] = useState({ style: cv.style, compact: cv.compact });
+  const [style, setStyle] = useState(cv.style);
   const [editing, { toggle }] = useDisclosure(false);
-  const changed =
-    JSON.stringify(selection) !== JSON.stringify(cv.selection) ||
-    style.style !== cv.style ||
-    style.compact !== cv.compact;
+  const changed = JSON.stringify(selection) !== JSON.stringify(cv.selection) || style !== cv.style;
   const status = STATUS[cv.status];
 
   return (
@@ -205,20 +202,13 @@ function CvCard({ jobId, cv, profile }: { jobId: number; cv: TailoredCv; profile
             </Group>
             {editing && (
               <Stack>
-                <StyleFields
-                  styles={profile.styles}
-                  style={style.style}
-                  compact={style.compact}
-                  onChange={(s, compact) => setStyle({ style: s, compact })}
-                />
+                <StyleFields styles={profile.styles} style={style} onChange={setStyle} />
                 <SelectionEditor profile={profile} value={selection} onChange={setSelection} />
                 <Group>
                   <Button
                     disabled={!changed}
                     loading={send.isPending}
-                    onClick={() =>
-                      send.mutate({ path, method: "PUT", body: { selection, ...style } })
-                    }
+                    onClick={() => send.mutate({ path, method: "PUT", body: { selection, style } })}
                   >
                     Save the picks
                   </Button>
@@ -227,7 +217,7 @@ function CvCard({ jobId, cv, profile }: { jobId: number; cv: TailoredCv; profile
                     disabled={!changed}
                     onClick={() => {
                       setSelection(cv.selection);
-                      setStyle({ style: cv.style, compact: cv.compact });
+                      setStyle(cv.style);
                     }}
                   >
                     Undo changes

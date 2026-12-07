@@ -384,7 +384,10 @@ flowchart LR
    items show. Items it named that don't exist are listed as warnings. A notification says when
    the picks are ready.
 3. **Change the picks** ticks items in or out and moves them up or down, as on a template.
-4. **Make PDF** renders it with the template's style. The timeline gets a "CV made" entry, once
+4. **Make PDF** renders it with the template's style, in cv-gen's compact layout: the Earlier
+   Experience section becomes your short summary of earlier jobs, so the CV fits on two pages.
+   That needs the summary in your profile and an Earlier Experience section in the template;
+   without them the CV is full length and says why. The timeline gets a "CV made" entry, once
    per CV. Changing the picks again drops the old PDF.
 
 ## Importing the old tracker

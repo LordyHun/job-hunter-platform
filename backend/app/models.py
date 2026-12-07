@@ -238,7 +238,6 @@ class CvRole(Base):
     name: Mapped[str]  # the role file's name, such as "general"
     # One of cv-gen's bundled stylesheets, or None for its plain style.
     style: Mapped[str | None]
-    compact: Mapped[bool] = mapped_column(default=False)
     # The role file's "role", "variant" and "pages".
     selection: Mapped[dict] = mapped_column(default=dict)
 
@@ -254,7 +253,6 @@ class TailoredCv(Base):
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
     template: Mapped[str]  # the base template's name
     style: Mapped[str | None]
-    compact: Mapped[bool] = mapped_column(default=False)
     # The posting as sent to the AI, kept so a choice can be understood later.
     posting_text: Mapped[str | None]
     # cv-gen's role shape: "role", "variant" and "pages". Empty until the AI has chosen.

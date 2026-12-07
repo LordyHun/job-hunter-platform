@@ -84,6 +84,17 @@ Newest first.
 
 ### 2026-12-07
 
+- **Every CV is compact.** The owner saw 3-page CVs: compact was an
+  off-by-default setting on each template, and an import set it off. cv-gen's compact layout
+  replaces an "Earlier Experience" section with `compact_earlier_experience`; CVs now always use
+  it when the profile has the summary and the template has that section, and otherwise say "Not
+  compact". The setting is gone from the tables (the unmerged migration `c00fd8a6babc` was
+  edited; it had only been applied to test copies), the API and the pages. A compact tailoring
+  prompt tells the AI to leave that page empty, and the template's version is kept. New
+  templates get an Earlier Experience page. Verified: ruff, mypy, Biome, `tsc` and 235 tests
+  pass, with tests for both cases; on the owner's test copy their two templates and a tailored
+  CV went from 3 pages to 2.
+
 - **Detailed profile from cv-gen, and Tailor CV (branch `claude/project-thread-pneeko`).** At the owner's request the
   app now holds a profile in cv-gen's structure (migration `c00fd8a6babc`: `cv_profiles`,
   `cv_jobs`, `cv_roles`, `tailored_cvs` and `jobs.posting_text`). The database is the master copy;

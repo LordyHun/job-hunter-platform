@@ -23,7 +23,6 @@ class CvJobOut(BaseModel):
 class Template(BaseModel):
     name: str
     style: str | None = None
-    compact: bool = False
     selection: dict[str, Any]
 
 
@@ -70,7 +69,6 @@ def _out(profile: Profile, exists: bool) -> CvProfileOut:
             Template(
                 name=name,
                 style=profile.styles.get(name),
-                compact=profile.compact.get(name, False),
                 selection=selection,
             )
             for name, selection in profile.roles.items()
@@ -162,7 +160,6 @@ def save_template(name: str, body: Template, user: CurrentUser, db: Db) -> CvPro
         profile.roles.pop(old, None)
     profile.roles[body.name] = body.selection
     profile.styles[body.name] = body.style
-    profile.compact[body.name] = body.compact
     return _save(db, user, profile)
 
 
@@ -180,9 +177,7 @@ def template_pdf(name: str, user: CurrentUser, db: Db) -> Response:
     if name not in profile.roles:
         raise HTTPException(404, "Not found")
     try:
-        pdf, _ = render_pdf(
-            profile, profile.roles[name], profile.styles.get(name), profile.compact.get(name, False)
-        )
+        pdf, _ = render_pdf(profile, profile.roles[name], profile.styles.get(name))
     except ProfileProblem as e:
         raise HTTPException(422, str(e)) from e
     return Response(

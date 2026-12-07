@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import select
 
-from app import cv_profile, tailoring
+from app import cv_profile, cv_render, tailoring
 from app.cv_profile import Profile, ProfileProblem
 from app.jobs import new_job
 from app.models import Job, Notification, Run, TailoredCv
@@ -350,6 +350,61 @@ def test_tailoring_prompt_lists_items_but_no_contact_details(profile):
         assert value not in text
 
 
+SUMMARY = {"title": "Earlier Experience", "text": "Ten years of Python at Globex and others."}
+
+
+def test_cvs_are_compact_whenever_the_profile_has_a_summary(profile, monkeypatch):
+    from cv_generator import cli
+
+    real = cli.render_role_pdf
+    used: list[bool] = []
+
+    def spy(role, stylesheet, compact=False):
+        used.append(compact)
+        return real(role, stylesheet, compact=compact)
+
+    monkeypatch.setattr(cli, "render_role_pdf", spy)
+    template = profile.roles["general"]
+
+    pdf, warnings = cv_render.render_pdf(profile, template, None)
+    assert pdf.startswith(b"%PDF")
+    assert warnings[0] == cv_render.NOT_COMPACT
+
+    profile.candidate["compact_earlier_experience"] = SUMMARY
+    _, warnings = cv_render.render_pdf(profile, template, "portfolio-green")
+    assert cv_render.NOT_COMPACT not in warnings
+
+    no_earlier = {**template, "pages": template["pages"][:2]}
+    _, warnings = cv_render.render_pdf(profile, no_earlier, None)
+    assert warnings[0] == cv_render.NOT_COMPACT
+    assert used == [False, True, False]
+
+
+def test_compact_cvs_keep_the_templates_earlier_experience(profile):
+    profile.candidate["compact_earlier_experience"] = SUMMARY
+    picks = choice()
+    # The AI is told to leave it empty. Whatever it sends there is ignored.
+    picks["pages"][2]["jobs"] = [
+        {"id": "initech", "bullet_points": ["reports"], "highlight_bullet_positions": []}
+    ]
+
+    selection, warnings = tailoring.clean_choice(
+        tailoring.Choice.model_validate(picks), profile, "general"
+    )
+
+    assert selection["pages"][2] == ROLE["pages"][2]
+    assert warnings == [
+        "Left out unknown highlight None/made-up",
+        "Left out unknown bullet points of 'acme-rockets'",
+        "Left out unknown or hidden job 'initech'",  # from page 2
+    ]
+    text = tailoring.build_prompt(profile, "", "general", "We want Kafka")
+    assert tailoring.COMPACT_NOTE.strip() in text
+    del profile.candidate["compact_earlier_experience"]
+    text = tailoring.build_prompt(profile, "", "general", "We want Kafka")
+    assert tailoring.COMPACT_NOTE.strip() not in text
+
+
 @pytest.fixture
 def job(db, user) -> Job:
     job = new_job(user.id, "Acme Rockets", "Platform Engineer", "https://acme.test/jobs/1")
@@ -408,13 +463,13 @@ def test_tailor_cv_from_button_to_pdf(client, db, user, profile, job, monkeypatc
     selection["pages"][1]["jobs"][0]["bullet_points"] = ["streams"]
     changed = client.put(
         f"/api/jobs/{job.id}/cvs/{cv['id']}",
-        json={"selection": selection, "style": "portfolio", "compact": False},
+        json={"selection": selection, "style": "portfolio"},
     )
     assert changed.status_code == 200
     selection["pages"][1]["jobs"][0]["bullet_points"] = ["made-up"]
     refused = client.put(
         f"/api/jobs/{job.id}/cvs/{cv['id']}",
-        json={"selection": selection, "style": None, "compact": False},
+        json={"selection": selection, "style": None},
     )
     assert refused.status_code == 422
 

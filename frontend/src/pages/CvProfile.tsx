@@ -569,12 +569,14 @@ export function Templates({ profile }: { profile: CvProfile }) {
             pages: [
               { number: 1, highlights: [] },
               { number: 2, section_title: "Professional Experience", jobs: [] },
+              // Replaced by the compact summary of earlier jobs, as every CV is compact.
+              { number: 3, section_title: "Earlier Experience", jobs: [] },
             ],
           };
           send.mutate({
             path: `/profile/cv/templates/${name}`,
             method: "PUT",
-            body: { name, style: null, compact: false, selection },
+            body: { name, style: null, selection },
           });
         }}
       >
@@ -587,30 +589,21 @@ export function Templates({ profile }: { profile: CvProfile }) {
 export function StyleFields({
   styles,
   style,
-  compact,
   onChange,
 }: {
   styles: string[];
   style: string | null;
-  compact: boolean;
-  onChange: (style: string | null, compact: boolean) => void;
+  onChange: (style: string | null) => void;
 }) {
   return (
-    <Group align="end">
-      <Select
-        label="Style"
-        data={[{ value: "", label: "Plain" }, ...styles.map((s) => ({ value: s, label: s }))]}
-        value={style ?? ""}
-        onChange={(value) => onChange(value || null, compact)}
-        allowDeselect={false}
-      />
-      <Switch
-        label="Compact: summarize earlier experience"
-        checked={compact}
-        onChange={(e) => onChange(style, e.currentTarget.checked)}
-        mb={8}
-      />
-    </Group>
+    <Select
+      label="Style"
+      description="CVs are compact: an Earlier Experience section shows your summary of earlier jobs"
+      data={[{ value: "", label: "Plain" }, ...styles.map((s) => ({ value: s, label: s }))]}
+      value={style ?? ""}
+      onChange={(value) => onChange(value || null)}
+      allowDeselect={false}
+    />
   );
 }
 
@@ -628,8 +621,7 @@ function TemplateForm({ profile, template }: { profile: CvProfile; template: Tem
         <StyleFields
           styles={profile.styles}
           style={draft.style}
-          compact={draft.compact}
-          onChange={(style, compact) => setDraft({ ...draft, style, compact })}
+          onChange={(style) => setDraft({ ...draft, style })}
         />
       </Group>
       <SelectionEditor

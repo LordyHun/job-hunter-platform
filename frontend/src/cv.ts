@@ -54,7 +54,6 @@ export type Selection = { role: string; variant?: string; pages: Page[] };
 export type Template = {
   name: string;
   style: string | null;
-  compact: boolean;
   selection: Selection;
 };
 
@@ -73,7 +72,6 @@ export type TailoredCv = {
   run_id: number | null;
   template: string;
   style: string | null;
-  compact: boolean;
   selection: Selection;
   ai_note: string | null;
   warnings: string[];

@@ -26,7 +26,6 @@ class TailoredCvOut(BaseModel):
     run_id: int | None
     template: str
     style: str | None
-    compact: bool
     selection: dict[str, Any]
     ai_note: str | None
     warnings: list[str]
@@ -46,7 +45,6 @@ class NewTailoredCv(BaseModel):
 class SelectionUpdate(BaseModel):
     selection: dict[str, Any]
     style: str | None
-    compact: bool
 
 
 def _out(db: Db, cv: TailoredCv) -> TailoredCvOut:
@@ -91,7 +89,6 @@ def tailor_cv(job_id: int, body: NewTailoredCv, user: CurrentUser, db: Db) -> Ta
         run_id=run.id,
         template=body.template,
         style=profile.styles.get(body.template),
-        compact=profile.compact.get(body.template, False),
         posting_text=pasted or None,
         warnings=[],
     )
@@ -117,7 +114,7 @@ def update_cv(
         cv_profile.resolve(cv_profile.load(db, user), body.selection, with_contact=False)
     except ProfileProblem as e:
         raise HTTPException(422, str(e)) from e
-    cv.selection, cv.style, cv.compact = body.selection, body.style, body.compact
+    cv.selection, cv.style = body.selection, body.style
     cv.pdf, cv.pdf_made_at = None, None
     db.commit()
     return _out(db, cv)
@@ -129,7 +126,7 @@ def make_pdf(job_id: int, id: int, user: CurrentUser, db: Db) -> TailoredCvOut:
     if not cv.selection:
         raise HTTPException(409, "Nothing has been picked yet")
     try:
-        pdf, layout = render_pdf(cv_profile.load(db, user), cv.selection, cv.style, cv.compact)
+        pdf, layout = render_pdf(cv_profile.load(db, user), cv.selection, cv.style)
     except ProfileProblem as e:
         raise HTTPException(422, str(e)) from e
     cv.pdf, cv.pdf_made_at = pdf, now()

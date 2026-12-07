@@ -375,7 +375,6 @@ erDiagram
         int user_id FK
         text name "a CV template"
         text style "a bundled stylesheet, or null"
-        bool compact
         jsonb selection "cv-gen's role file, without paths"
     }
     tailored_cvs {
@@ -385,7 +384,6 @@ erDiagram
         int run_id FK "null once the run is deleted"
         text template
         text style
-        bool compact
         text posting_text "what the AI was sent"
         jsonb selection
         text ai_note "its reasons and gaps"
@@ -609,6 +607,11 @@ follows `tailoring.SCHEMA`:
 }
 ```
 
+Every CV is rendered in cv-gen's compact layout when it can be: when the profile has
+`compact_earlier_experience` and the template has a page titled "Earlier Experience", which that
+summary replaces. The prompt then tells the AI to leave that page empty, and `clean_choice` keeps
+the template's version of it. Otherwise the PDF is full length, with a "Not compact" warning.
+
 `clean_choice` turns it into a cv-gen role. Page numbers and section titles come from the template,
 an unknown variant falls back to the template's, and unknown or hidden items are left out with a
 warning. The result is then checked by cv-gen. Warnings go to `tailored_cvs.warnings` and the run's
@@ -796,12 +799,12 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `PUT /profile/cv/contact`, `PUT /profile/cv/candidate` | the object | The profile. Contact fields sent with the candidate are dropped |
 | `PUT /profile/cv/jobs/{slug}`, `DELETE /profile/cv/jobs/{slug}` | `{slug, hidden, content}` | The profile. A new `slug` renames the job, refused while a template uses it |
 | `PUT /profile/cv/job-order` | list of slugs | The profile |
-| `PUT /profile/cv/templates/{name}`, `DELETE /profile/cv/templates/{name}` | `{name, style, compact, selection}` | The profile. A new `name` renames it |
+| `PUT /profile/cv/templates/{name}`, `DELETE /profile/cv/templates/{name}` | `{name, style, selection}` | The profile. A new `name` renames it |
 | `GET /profile/cv/templates/{name}/pdf` | | The template as a PDF |
 | `POST /profile/cv/import?dry_run=` | a zip of a cv-gen folder | `{saved, jobs, templates, notes}`. Replaces the whole profile |
 | `GET /profile/cv/export` | | A zip in cv-gen's layout |
 | `GET /jobs/{id}/cvs`, `POST /jobs/{id}/cvs` | `{template, provider, model?, posting_text?}` | TailoredCv list, or 201 TailoredCv with a queued `tailor` run |
-| `PUT /jobs/{id}/cvs/{cv_id}` | `{selection, style, compact}` | TailoredCv. Clears the PDF |
+| `PUT /jobs/{id}/cvs/{cv_id}` | `{selection, style}` | TailoredCv. Clears the PDF |
 | `POST /jobs/{id}/cvs/{cv_id}/pdf`, `GET` the same | | TailoredCv after making the PDF, or the PDF |
 | `DELETE /jobs/{id}/cvs/{cv_id}` | | 204. A queued run of it goes too |
 | `GET /companies` | | Company list |
