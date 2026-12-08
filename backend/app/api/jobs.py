@@ -6,9 +6,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl, field_valida
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.schedules import RunSummary
 from app.auth import CurrentUser, Db, get_owned
 from app.jobs import ApplicationStatus, add_event, find_job, mark_posting, new_job, refresh_status
-from app.models import Company, Job, JobEvent
+from app.links import clean_link, link_key
+from app.models import Company, Job, JobEvent, Prompt, Run, User
+from app.scout.schedule import ACTIVE, READ
 from app.sources import web_link
 
 router = APIRouter(prefix="/jobs")
@@ -53,19 +56,50 @@ class JobDetail(JobSummary):
     details: dict
     notes: str
     events: list[Event]
+    reading: bool = False  # a read run for it is queued or running
+
+
+class ReadIn(BaseModel):
+    """How to read a job: which AI, and which prompt's criteria to judge it by, if any."""
+
+    provider: Literal["claude", "codex"]
+    model: str | None = None
+    prompt_id: int | None = None
+
+    @field_validator("model")
+    @classmethod
+    def plain_model_name(cls, value: str | None) -> str | None:
+        # The name becomes a command-line argument, so it must not look like a flag.
+        if value and value.startswith("-"):
+            raise ValueError("Not a model name")
+        return value or None
+
+
+def _usable_link(url: HttpUrl | None) -> HttpUrl | None:
+    if url and not web_link(str(url)):
+        raise ValueError("This link's address isn't valid")
+    return url
 
 
 class NewJob(BaseModel):
     company: str
     title: str
     url: HttpUrl | None = None
+    read: ReadIn | None = None  # also read its posting and score it, with this AI
 
     @field_validator("url")
     @classmethod
     def _usable_host(cls, url: HttpUrl | None) -> HttpUrl | None:
-        if url and not web_link(str(url)):
-            raise ValueError("This link's address isn't valid")
-        return url
+        return _usable_link(url)
+
+
+class NewJobFromLink(ReadIn):
+    url: HttpUrl
+
+    @field_validator("url")
+    @classmethod
+    def _usable_host(cls, url: HttpUrl) -> HttpUrl | None:
+        return _usable_link(url)
 
 
 class JobUpdate(BaseModel):
@@ -85,13 +119,33 @@ class NewEvent(BaseModel):
 
 
 def _detail(db: Session, job: Job) -> JobDetail:
-    """The job, saying whether its company is excluded."""
+    """The job, saying whether its company is excluded and whether it is being read."""
     excluded = db.scalar(
         select(Company.excluded).where(
             Company.user_id == job.user_id, Company.name_key == job.company_key
         )
     )
-    return JobDetail.model_validate(job).model_copy(update={"company_excluded": bool(excluded)})
+    reading = db.scalar(
+        select(Run.id).where(Run.job_id == job.id, Run.trigger == READ, Run.status.in_(ACTIVE))
+    )
+    return JobDetail.model_validate(job).model_copy(
+        update={"company_excluded": bool(excluded), "reading": bool(reading)}
+    )
+
+
+def _read_run(db: Session, user: User, body: ReadIn, **target: object) -> Run:
+    if body.prompt_id is not None:
+        get_owned(db, Prompt, body.prompt_id, user)
+    run = Run(
+        user_id=user.id,
+        provider=body.provider,
+        model=body.model,
+        prompt_id=body.prompt_id,
+        trigger=READ,
+        **target,
+    )
+    db.add(run)
+    return run
 
 
 @router.get("")
@@ -120,8 +174,48 @@ def add_job(body: NewJob, user: CurrentUser, db: Db) -> JobDetail:
     job = new_job(user.id, body.company, body.title, url, source="Added by you", details={})
     add_event(job, "found", "you")
     db.add(job)
+    db.flush()
+    if body.read and url:
+        _read_run(db, user, body.read, job_id=job.id)
     db.commit()
     return _detail(db, job)
+
+
+@router.post("/from-link", status_code=201)
+def add_job_from_link(body: NewJobFromLink, user: CurrentUser, db: Db) -> RunSummary:
+    """Queues a run that reads the posting, adds the job and scores it. A link to a job that is
+    already saved reads that job again."""
+    url = str(body.url)
+    key = link_key(url)
+    same_link = Job.link_key == key if key else Job.url == clean_link(url)
+    job = db.scalar(select(Job).where(Job.user_id == user.id, same_link).limit(1))
+    if db.scalar(
+        select(Run.id).where(
+            Run.user_id == user.id,
+            Run.trigger == READ,
+            Run.status.in_(ACTIVE),
+            (Run.job_id == job.id) if job else (Run.url == url),
+        )
+    ):
+        raise HTTPException(409, "This job is already being read")
+    run = _read_run(db, user, body, job_id=job.id if job else None, url=url)
+    db.commit()
+    return RunSummary.model_validate(run)
+
+
+@router.post("/{id}/read", status_code=201)
+def read_job(id: int, body: ReadIn, user: CurrentUser, db: Db) -> RunSummary:
+    """Reads the job's posting again with AI, and scores it."""
+    job = get_owned(db, Job, id, user)
+    if not job.url and not job.posting_text:
+        raise HTTPException(422, "This job has no link or posting text to read")
+    if db.scalar(
+        select(Run.id).where(Run.job_id == job.id, Run.trigger == READ, Run.status.in_(ACTIVE))
+    ):
+        raise HTTPException(409, "This job is already being read")
+    run = _read_run(db, user, body, job_id=job.id)
+    db.commit()
+    return RunSummary.model_validate(run)
 
 
 @router.get("/{id}")

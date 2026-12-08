@@ -77,7 +77,7 @@ class Run(Base):
     prompt_id: Mapped[int | None] = mapped_column(ForeignKey("prompts.id", ondelete="SET NULL"))
     provider: Mapped[str]  # claude, codex, or "posting check", which uses no AI
     model: Mapped[str | None]
-    trigger: Mapped[str]  # "schedule" or "manual"
+    trigger: Mapped[str]  # "schedule", "manual", "tailor" or "read"
     status: Mapped[str] = mapped_column(default="queued")  # queued, running, succeeded, failed
     created_at: Mapped[datetime] = mapped_column(default=now)
     started_at: Mapped[datetime | None]
@@ -92,6 +92,9 @@ class Run(Base):
     # How much of the AI plan's limit was used: used_percent, window_minutes, resets_at
     usage_before: Mapped[dict | None]
     usage_after: Mapped[dict | None]
+    # A read run's job, or the link it reads when the job isn't saved yet.
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+    url: Mapped[str | None]
 
     prompt: Mapped[Prompt | None] = relationship()
     user: Mapped[User] = relationship()
@@ -143,6 +146,8 @@ class Job(Base):
     details: Mapped[dict] = mapped_column(default=dict)
     # The posting's text from a job feed or career board, for tailoring a CV to it.
     posting_text: Mapped[str | None]
+    # The posting on its career board, when `url` is the company's own page showing that board.
+    board_url: Mapped[str | None]
 
     # Written only by the user, or by the import for a new job.
     application_status: Mapped[str] = mapped_column(default="new")
@@ -183,7 +188,7 @@ class Notification(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    kind: Mapped[str]  # run_failed, plan_limit, new_jobs, follow_up or cv_picked
+    kind: Mapped[str]  # run_failed, plan_limit, new_jobs, follow_up, cv_picked or job_read
     title: Mapped[str]
     body: Mapped[str] = mapped_column(default="")
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))

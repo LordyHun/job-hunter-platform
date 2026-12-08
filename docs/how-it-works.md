@@ -64,8 +64,10 @@ The Jobs page has four views:
 3. **Career boards** of companies you watch, on Ashby, Greenhouse, Lever, Personio, Teamtailor or
    Workable. Every open role on the board is read. Personio and Teamtailor are common with European
    companies that the big job boards miss.
-4. **By hand**, with **Add job** on the Jobs page. The link is optional. Use this for LinkedIn and
-   levels.fyi, which the app doesn't search because their terms forbid automated access.
+4. **By hand**, with **Add job** on the Jobs page. A link alone is enough: the app reads the
+   posting and an AI scores it (see [Reading a job from its link](#reading-a-job-from-its-link)).
+   Without a link, give the company and title. Use this for LinkedIn and levels.fyi too, which the
+   app doesn't search or open because their terms forbid automated access.
 5. **The old tracker**, imported once from Excel (see [Importing the old tracker](#importing-the-old-tracker)).
 
 Postings from feeds and boards are only passed to the AI if they:
@@ -202,6 +204,13 @@ Some examples of the closed-notice rule:
 | "We are not accepting applications from agencies" | no |
 | "Open until the position is filled" | no |
 
+A company page that shows a career board inside it, such as
+`https://www.acme.com/careers?ashby_jid=<id>` for Ashby or `?gh_jid=<id>` for Greenhouse, only
+shows the posting in a browser. The first check reads the page once for the board it loads, and
+keeps the posting's link on that board if the board lists it. Later checks ask the board, as for
+any board link. Until a board is found the result is unclear, never open, and a board that doesn't
+list the posting is never taken as proof that it's gone.
+
 An unclear result changes nothing. Pages that only work in a real browser end up here, and the next
 scout run asks the AI to look at up to 10 of them, those that failed once coming first.
 
@@ -316,6 +325,7 @@ is sent anywhere else.
 | Run failed | A scout run or posting check fails, with its error. For example, an AI tool that isn't logged in, a time limit, or a restart that cut the run off |
 | New jobs | A scout run finds new jobs. It lists the three best fits |
 | Plan limit | After a ChatGPT run, 80% or more of the plan's limit is used. Once until the limit resets |
+| Job read | A job added from a link, or read again with **Read with AI**, has been read and scored |
 | Follow-up | A job's follow-up date arrives, in your timezone. Once for each job and date, so changing the date brings a new one. Not for jobs you were rejected from, withdrew from or aren't proceeding with |
 
 A follow-up date that passed while the app was off is still told, if it was in the last 7 days.
@@ -360,6 +370,29 @@ use a bullet point that was deleted or a job that is hidden.
   your skills a role asks for, what it requires that you don't show, and whether its level is
   below, at or above yours. These show on the job's page. Postings that name more of your skills
   are sent to the AI first, within each source's turn.
+
+## Reading a job from its link
+
+**Add job** with only a link, or **Read with AI** on a job's page, starts a run that reads one
+posting and scores it. You choose the AI each time, and the prompt whose criteria the fit is
+judged by, or your profile alone. The app remembers your last choice.
+
+1. Code reads the posting first, without AI: from its career board's API (for an Ashby or
+   Greenhouse board shown inside the company's own page, the board is found as posting checks find
+   it), else from the job data many job pages carry for search engines, else from the page's
+   text. Company, title, location, pay, contract, posting date and the posting's text fill in
+   whatever the job doesn't have yet.
+2. The AI then reads the posting's text and returns its facts (remote rules, pay, contract, posted
+   date and level, each with the posting's own words as a quote), its must-have and nice-to-have
+   requirements, and a fit score with reasons, as the scout does. It gets web search only when no
+   posting text could be read.
+3. A fact the AI quotes replaces a saved one, but only if the quote is really in the posting's
+   text. A fact without a quote only fills in an empty field. Company and title never change: if
+   the posting names them differently, the run says so. Your own fields are never touched. The
+   timeline gets a "Details updated" entry listing each change and the old value.
+
+Adding a link that is already saved reads that job again. If neither code nor the AI can tell the
+company and title, the run fails and says to add the job with them.
 
 ## Tailoring a CV
 

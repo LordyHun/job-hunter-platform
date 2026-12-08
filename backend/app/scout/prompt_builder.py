@@ -17,6 +17,7 @@ from app import cv_profile
 from app.identity import company_key
 from app.jobs import find_job
 from app.models import Company, Job, Run, now
+from app.scout.schedule import ONE_JOB
 from app.sources import Posting
 from app.sources.blocked_sites import BLOCKED_DOMAINS, is_blocked
 from app.sources.career_boards import read_board
@@ -146,7 +147,11 @@ def _search_window_start(db: Session, run: Run) -> datetime:
     """Two days before the last successful run, in case it missed something."""
     last = db.scalar(
         select(Run.started_at)
-        .where(Run.prompt_id == run.prompt_id, Run.status == "succeeded")
+        .where(
+            Run.prompt_id == run.prompt_id,
+            Run.status == "succeeded",
+            Run.trigger.not_in(ONE_JOB),
+        )
         .order_by(Run.started_at.desc())
         .limit(1)
     )

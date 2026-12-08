@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session
 from app import notifications
 from app.db import SessionLocal, engine
 from app.models import Run, Schedule, TailoredCv, User, now
+from app.reading import read_job
 from app.scout.prompt_builder import build_prompt
 from app.scout.results import save_results
 from app.scout.runners import claude, codex
-from app.scout.schedule import ACTIVE, POSTING_CHECK, TAILOR, new_run, next_run
+from app.scout.schedule import ACTIVE, POSTING_CHECK, READ, TAILOR, new_run, next_run
 from app.sources.posting_check import check_postings
 from app.tailoring import tailor
 from app.time_limits import RunTooLong, time_limit
@@ -111,6 +112,9 @@ def execute(db: Session, run: Run) -> None:
         with time_limit(RUN_SECONDS, RunTooLong(f"Stopped after {RUN_SECONDS // 60} minutes")):
             if run.trigger == TAILOR:
                 pick_cv(db, run)
+            elif run.trigger == READ:
+                run.usage_before = plan_usage(run.provider)
+                read_job(db, run)
             else:
                 scout(db, run)
         run.status = "succeeded"

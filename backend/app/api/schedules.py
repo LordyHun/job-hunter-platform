@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.auth import CurrentUser, Db, get_owned
 from app.models import Prompt, Run, Schedule
-from app.scout.schedule import ACTIVE, POSTING_CHECK, new_run, next_run
+from app.scout.schedule import ACTIVE, ONE_JOB, POSTING_CHECK, new_run, next_run
 
 router = APIRouter()
 
@@ -67,6 +67,7 @@ class RunSummary(BaseModel):
     jobs_removed: int
     usage_before: dict | None
     usage_after: dict | None
+    job_id: int | None
 
 
 class RunDetail(RunSummary):
@@ -129,7 +130,10 @@ def list_runs(user: CurrentUser, db: Db) -> list[RunSummary]:
 def run_prompt(body: RunIn, user: CurrentUser, db: Db) -> RunSummary:
     """Runs a prompt once, without a schedule."""
     get_owned(db, Prompt, body.prompt_id, user)
-    if db.scalar(select(Run.id).where(Run.prompt_id == body.prompt_id, Run.status.in_(ACTIVE))):
+    active = select(Run.id).where(
+        Run.prompt_id == body.prompt_id, Run.status.in_(ACTIVE), Run.trigger.not_in(ONE_JOB)
+    )
+    if db.scalar(active):
         raise HTTPException(409, "This prompt is already queued or running")
     run = Run(user_id=user.id, trigger="manual", **body.model_dump())
     db.add(run)

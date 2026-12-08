@@ -20,12 +20,14 @@ import { Link, useParams } from "react-router";
 
 import { type JobDetail, type JobEvent, useApi, useSend } from "../api";
 import { EVENTS, formatDate, formatTime, statusOptions } from "../labels";
+import { ReadWithAi } from "../ReadWithAi";
 import { Fit, Posting, StatusSelect } from "./Jobs";
 import { TailoredCvs } from "./TailoredCvs";
 
 export function Job() {
   const { id } = useParams();
-  const { data: job, error } = useApi<JobDetail>(`/jobs/${id}`);
+  // Checked every few seconds while the AI reads it, to show what it found.
+  const { data: job, error } = useApi<JobDetail>(`/jobs/${id}`, (j) => (j?.reading ? 5000 : false));
   if (error) return <Text>{error.message}</Text>;
   if (!job) return <Loader />;
 
@@ -56,6 +58,7 @@ export function Job() {
               Open posting
             </Button>
           )}
+          <ReadWithAi job={job} />
           <PostingSwitch job={job} />
           <ExcludeCompany job={job} />
           <StatusSelect job={job} />
@@ -289,7 +292,11 @@ function EventBody({ jobId, event }: { jobId: number; event: JobEvent }) {
   return (
     <Group justify="space-between" wrap="nowrap" align="start">
       <div>
-        {event.note && <Text size="sm">{event.note}</Text>}
+        {event.note && (
+          <Text size="sm" style={{ whiteSpace: "pre-line" }}>
+            {event.note}
+          </Text>
+        )}
         <Text size="xs" c="dimmed">
           {formatTime(event.occurred_at)}, {event.actor}
         </Text>
