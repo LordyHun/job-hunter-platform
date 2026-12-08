@@ -38,6 +38,7 @@ export type JobDetail = Job & {
   details: Record<string, string>;
   notes: string;
   events: JobEvent[];
+  reading: boolean; // a read run for it is queued or running
 };
 
 export type Prompt = {
@@ -80,6 +81,7 @@ export type Run = {
   jobs_removed: number;
   usage_before: PlanUsage | null;
   usage_after: PlanUsage | null;
+  job_id: number | null; // a read run's job
 };
 
 export type RunDetail = Run & { prompt_text: string | null; raw_output: string | null };
@@ -95,7 +97,7 @@ export type Company = {
 
 export type AppNotification = {
   id: number;
-  kind: "run_failed" | "plan_limit" | "new_jobs" | "follow_up" | "cv_picked";
+  kind: "run_failed" | "plan_limit" | "new_jobs" | "follow_up" | "cv_picked" | "job_read";
   title: string;
   body: string;
   run_id: number | null;
@@ -154,6 +156,8 @@ export function useApi<T>(path: string, refreshEvery?: (data: T | undefined) => 
 }
 
 export const isActive = (run: Run) => run.status === "queued" || run.status === "running";
+// Runs for one job, which never search.
+export const isForOneJob = (run: Run) => run.trigger === "tailor" || run.trigger === "read";
 
 export const useRuns = () =>
   useApi<Run[]>("/runs", (runs) => (runs?.some(isActive) ? 5000 : false));

@@ -2,7 +2,9 @@ import {
   Anchor,
   Badge,
   Button,
+  Checkbox,
   Group,
+  Loader,
   Modal,
   SegmentedControl,
   Select,
@@ -13,11 +15,13 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useDisclosure, useLocalStorage } from "@mantine/hooks";
-import { useState } from "react";
+import { notifications } from "@mantine/notifications";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { type Job, type JobDetail, useApi, useSend } from "../api";
+import { isActive, type Job, type JobDetail, type Run, useApi, useSend } from "../api";
 import { formatDate, STATUSES, statusOptions } from "../labels";
+import { useReadOptions } from "../ReadWithAi";
 import { RunScout } from "../RunScout";
 
 const IN_PROGRESS = ["applied", "screening", "interviewing", "offer"];
@@ -211,27 +215,90 @@ export function Jobs() {
 }
 
 function AddJob() {
-  const send = useSend<JobDetail>();
+  const send = useSend<JobDetail | Run>();
   const navigate = useNavigate();
+  const [link, setLink] = useState("");
+  const [read, setRead] = useState(true);
+  const [runId, setRunId] = useState<number | null>(null);
+  const { options, fields } = useReadOptions();
+  if (runId !== null) return <Reading runId={runId} />;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const { url, ...job } = Object.fromEntries(new FormData(e.currentTarget));
+        const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+        const named = !!(f.company && f.title);
+        if (!named && !(link && read)) {
+          notifications.show({
+            color: "red",
+            message: "Enter the company and title, or read them from the link",
+          });
+          return;
+        }
+        if (!named) {
+          send.mutate(
+            { path: "/jobs/from-link", body: { url: link, ...options } },
+            { onSuccess: (run) => setRunId(run.id) },
+          );
+          return;
+        }
+        const body = {
+          company: f.company,
+          title: f.title,
+          url: link || null,
+          read: link && read ? options : null,
+        };
         send.mutate(
-          { path: "/jobs", body: { ...job, url: url || null } },
+          { path: "/jobs", body },
           { onSuccess: (added) => navigate(`/jobs/${added.id}`) },
         );
       }}
     >
       <Stack>
-        <TextInput name="company" label="Company" required data-autofocus />
-        <TextInput name="title" label="Job title" required />
-        <TextInput name="url" label="Link" type="url" placeholder="https://" />
+        <TextInput
+          name="url"
+          label="Link"
+          type="url"
+          placeholder="https://"
+          value={link}
+          onChange={(e) => setLink(e.currentTarget.value)}
+          data-autofocus
+        />
+        <Checkbox
+          label="Read the posting and score it with AI"
+          description="Company and title are read from the link when you leave them empty."
+          checked={read}
+          onChange={(e) => setRead(e.currentTarget.checked)}
+          disabled={!link}
+        />
+        {link && read && fields}
+        <TextInput name="company" label="Company" required={!(link && read)} />
+        <TextInput name="title" label="Job title" required={!(link && read)} />
         <Button type="submit" loading={send.isPending}>
           Add
         </Button>
       </Stack>
     </form>
+  );
+}
+
+// Waits for a job added from a link alone, then opens it.
+function Reading({ runId }: { runId: number }) {
+  const navigate = useNavigate();
+  const { data: run } = useApi<Run>(`/runs/${runId}`, (r) => (r && isActive(r) ? 3000 : false));
+  useEffect(() => {
+    if (run?.status === "succeeded" && run.job_id !== null) navigate(`/jobs/${run.job_id}`);
+  }, [run, navigate]);
+  if (run?.status === "failed") {
+    return <Text c="red">{run.error ?? "Reading the posting failed."}</Text>;
+  }
+  return (
+    <Group>
+      <Loader size="sm" />
+      <Text>
+        Reading the posting. This can take a few minutes. You can close this: the job will appear in
+        the list, and a notification says when it's read.
+      </Text>
+    </Group>
   );
 }

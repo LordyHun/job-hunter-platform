@@ -19,6 +19,20 @@ LINKS = {
     # Short links, /j/<id>, don't say which company they belong to.
     "workable": r"apply\.workable\.com/(?!(?:api|j)(?:/|$))([^/]+)(?:/j/(\w+)(?![^/]))?",
 }
+# A board shown inside the company's own page: only the posting's id is in that page's address,
+# as in acme.com/careers?ashby_jid=<id>. The query parameter, and what the id looks like.
+EMBEDS = {"ashby": ("ashby_jid", UUID), "greenhouse": ("gh_jid", r"\d+")}
+# Where such a page names its board: the script, frame or API address it loads the board from.
+EMBEDDED_BOARDS = {
+    "ashby": r"(?:jobs\.ashbyhq\.com|api\.ashbyhq\.com/posting-api/job-board)/([\w.%-]+)",
+    "greenhouse": r"(?:boards(?:\.eu)?\.greenhouse\.io/embed/job_board(?:/js)?\?"
+    r"(?:[^\s\"'<>]*?&(?:amp;)?)?for=|boards-api\.greenhouse\.io/v1/boards/)([\w.%-]+)",
+}
+NOT_BOARDS = {"api", "embed", "posting-api"}
+POSTING_LINKS = {
+    "ashby": "https://jobs.ashbyhq.com/{}/{}",
+    "greenhouse": "https://job-boards.greenhouse.io/{}/jobs/{}",
+}
 APIS = {
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{}?includeCompensation=true",
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs"
@@ -55,6 +69,28 @@ def posting_from_url(url: str | None) -> tuple[str, str, str] | None:
         return None
     kind, slug, posting_id = found
     return (kind, slug, posting_id) if posting_id else None
+
+
+def embedded_posting(url: str | None) -> tuple[str, str] | None:
+    """The kind of board and the posting's id, for a board shown inside the company's own page."""
+    if _read_link(url) or not (link := web_link(url)):
+        return None
+    query = dict(parse_qsl(link.query))
+    for kind, (name, pattern) in EMBEDS.items():
+        if re.fullmatch(pattern, posting_id := query.get(name, "").strip(), re.IGNORECASE):
+            return kind, posting_id
+    return None
+
+
+def boards_named_in(kind: str, markup: str) -> list[str]:
+    """The names of the boards of this kind that a page loads, first named first."""
+    names = (unquote(name) for name in re.findall(EMBEDDED_BOARDS[kind], markup, re.IGNORECASE))
+    return [name for name in dict.fromkeys(names) if name.lower() not in NOT_BOARDS]
+
+
+def posting_link(kind: str, slug: str, posting_id: str) -> str:
+    """The posting's own page on the board, which `posting_from_url` reads back."""
+    return POSTING_LINKS[kind].format(quote(slug, safe=""), posting_id)
 
 
 def read_board(kind: str, slug: str, company: str = "") -> list[Posting]:

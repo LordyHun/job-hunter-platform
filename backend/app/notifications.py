@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Job, JobEvent, Notification, Run, TailoredCv, User, now
-from app.scout.schedule import POSTING_CHECK, TAILOR
+from app.scout.schedule import POSTING_CHECK, READ, TAILOR
 
 PLAN_LIMIT_PERCENT = 80
 # A follow-up date missed while the worker was down still counts for this long.
@@ -55,6 +55,8 @@ def after_run(db: Session, run: Run) -> None:
     """For a run that has finished and been saved."""
     if run.trigger == TAILOR:
         _tailored(db, run)
+    elif run.trigger == READ:
+        _read(db, run)
     elif run.status == "failed":
         name = "Posting check" if run.provider == POSTING_CHECK else "Scout run"
         error = (run.error or "No error message")[:BODY_LENGTH]
@@ -63,6 +65,19 @@ def after_run(db: Session, run: Run) -> None:
         _new_jobs(db, run)
     if run.usage_after:
         _plan_limit(db, run, run.usage_after)
+
+
+def _read(db: Session, run: Run) -> None:
+    job = db.get(Job, run.job_id) if run.job_id else None
+    where = f" {job.company}: {job.title}" if job else ""
+    if run.status == "failed":
+        error = (run.error or "No error message")[:BODY_LENGTH]
+        title = f"Reading{where or ' a job'} failed"
+        notify(db, run.user_id, "run_failed", title, error, run_id=run.id)
+    elif job:
+        added = "Added and read" if run.jobs_new else "Read"
+        body = f"Fit {job.fit_score}. {job.fit_rationale or ''}".strip()[:BODY_LENGTH]
+        notify(db, run.user_id, "job_read", f"{added}{where}", body, job_id=job.id)
 
 
 def _tailored(db: Session, run: Run) -> None:

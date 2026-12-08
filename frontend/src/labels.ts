@@ -18,6 +18,7 @@ export const EVENTS: Record<string, string> = {
   posting_removed: "Posting removed",
   posting_reopened: "Posting reopened",
   cv_made: "CV made",
+  details_updated: "Details updated",
 };
 
 export const NOTIFICATION_KINDS = {
@@ -26,6 +27,7 @@ export const NOTIFICATION_KINDS = {
   new_jobs: { label: "New jobs", color: "green" },
   follow_up: { label: "Follow-up", color: "blue" },
   cv_picked: { label: "CV picked", color: "teal" },
+  job_read: { label: "Job read", color: "green" },
 };
 
 export const PROVIDERS = { claude: "Claude", codex: "ChatGPT (Codex)" };

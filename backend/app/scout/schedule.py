@@ -8,6 +8,9 @@ from app.models import Run, Schedule, now
 ACTIVE = ("queued", "running")
 POSTING_CHECK = "posting check"  # the provider of runs that only check postings, without AI
 TAILOR = "tailor"  # the trigger of runs that pick a CV's items for a job
+READ = "read"  # the trigger of runs that read one job's posting and score it
+# Runs for one job, which never search, even when they use a prompt's criteria.
+ONE_JOB = (TAILOR, READ)
 
 
 def next_run(cron: str, timezone: str, after: datetime | None = None) -> datetime:

@@ -15,7 +15,13 @@ from app.links import link_key
 from app.models import Job, User, now
 from app.sources import FETCH_SECONDS, HEADERS, Posting, plain_text, too_slow, web_link
 from app.sources.blocked_sites import is_blocked
-from app.sources.career_boards import posting_from_url, read_board
+from app.sources.career_boards import (
+    boards_named_in,
+    embedded_posting,
+    posting_from_url,
+    posting_link,
+    read_board,
+)
 from app.sources.closed_notice import says_closed
 from app.time_limits import time_limit
 
@@ -96,21 +102,65 @@ def check_page(url: str) -> CheckResult:
     return "unclear" if sent_elsewhere or needs_a_browser else "open"
 
 
-def check_posting(url: str, boards: dict[tuple[str, str], list[Posting] | None]) -> CheckResult:
+Boards = dict[tuple[str, str], list[Posting] | None]
+# Boards tried for one embedded posting, so a page naming many can't start many reads.
+MAX_EMBEDDED_BOARDS = 3
+
+
+def check_posting(url: str, boards: Boards) -> CheckResult:
     """`boards` remembers boards already read, so each is read once per round."""
+    if embedded_posting(url):
+        # The page itself only shows the posting in a browser, so it can't say it's open.
+        return "open" if find_on_board(url, boards) else "unclear"
     if not (posting := posting_from_url(url)):
         return check_page(url)
     kind, slug, posting_id = posting
+    on_board = board_postings(kind, slug, boards)
+    if on_board is None:
+        return "unclear"
+    is_open = any(p.board_id.lower() == posting_id.lower() for p in on_board)
+    return "open" if is_open else "removed"
+
+
+def board_postings(kind: str, slug: str, boards: Boards) -> list[Posting] | None:
+    """The board's open roles, or None if it can't be read."""
     if (kind, slug) not in boards:
         try:
             boards[kind, slug] = read_board(kind, slug)
         except httpx.HTTPError, KeyError, ValueError:
             boards[kind, slug] = None
-    on_board = boards[kind, slug]
-    if on_board is None:
+    return boards[kind, slug]
+
+
+def find_on_board(url: str, boards: Boards) -> tuple[str, Posting] | None:
+    """For a board shown inside the company's own page: the posting's link on the board itself,
+    and the posting. The page is read for the boards it loads, and a board counts only if it lists
+    this posting, so a wrong guess can never call a posting removed. None if none does."""
+    if not (embedded := embedded_posting(url)):
+        return None
+    kind, posting_id = embedded
+    try:
+        status, _, markup = fetch_public_page(url)
+    except httpx.HTTPError, httpx.InvalidURL, UnsafeUrl, OSError, LookupError:
+        return None
+    if status >= 400:
+        return None
+    for slug in boards_named_in(kind, markup)[:MAX_EMBEDDED_BOARDS]:
+        for posting in board_postings(kind, slug, boards) or []:
+            if posting.board_id.lower() == posting_id.lower():
+                return posting_link(kind, slug, posting_id), posting
+    return None
+
+
+def check_job(job: Job, boards: Boards) -> CheckResult:
+    """Checks a saved job, finding the board behind an embedded posting the first time."""
+    if not job.url:
         return "unclear"
-    is_open = any(p.board_id.lower() == posting_id.lower() for p in on_board)
-    return "open" if is_open else "removed"
+    if not job.board_url and embedded_posting(job.url):
+        if not (found := find_on_board(job.url, boards)):
+            return "unclear"
+        job.board_url = found[0]
+    return check_posting(job.board_url or job.url, boards)
 
 
 def check_postings(db: Session, user: User) -> Counter[str]:
@@ -127,7 +177,7 @@ def check_postings(db: Session, user: User) -> Counter[str]:
             outcomes["not checked"] += 1
             continue
         was_removed = job.posting_status == "removed"
-        result = check_posting(job.url, boards)
+        result = check_job(job, boards)
         record_check(job, result, "posting check")
         is_removed = job.posting_status == "removed"
         if was_removed:

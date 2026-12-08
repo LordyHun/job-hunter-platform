@@ -88,6 +88,7 @@ backend/
                          the summary the scout is sent
     cv_render.py         a CV as PDF, through cv-gen
     tailoring.py         asking the AI to pick a CV's items for one job
+    reading.py           reading one job's posting and scoring it, for Add job and Read with AI
     cli.py               create-user, import and import-cv commands
     api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies,
                          notifications, the detailed profile and tailored CVs
@@ -102,7 +103,8 @@ backend/
       feeds.py           job feeds
       remote.py          leaves out postings that aren't remote from your countries
       career_boards.py   Ashby, Greenhouse, Lever, Personio, Teamtailor, Workable
-      posting_check.py   checks without AI
+      posting_check.py   checks without AI, and finding the board behind an embedded posting
+      posting_reader.py  one posting from its link: its board, its page's job data or text
       closed_notice.py   "this job is closed" text
   migrations/            Alembic
   tests/
@@ -111,6 +113,7 @@ frontend/src/
   api.ts                 types and data fetching
   labels.ts              display names and date formats
   RunScout.tsx           the run buttons on the Jobs page
+  ReadWithAi.tsx         the Read with AI button, and the AI and criteria a read uses
   cv.ts                  types and helpers for the detailed profile
   SelectionEditor.tsx    picking and ordering a CV's items, for templates and tailored CVs
   pages/                 one file per page
@@ -216,6 +219,7 @@ Queueing rules:
 | `run_failed` | When a run fails, including one cut off and failed at the next tick. The body is the first 500 characters of the error | none | `run_id` |
 | `new_jobs` | When a run that succeeded has `jobs_new > 0`. The body lists up to three of them, best fit first: jobs with a `found` event by the scout since the run started | none | `run_id`, and `job_id` when there is only one |
 | `plan_limit` | When `usage_after.used_percent` is 80 or more | `plan_limit:<provider>:<reset day>`, or today when the reset time is unknown | `run_id` |
+| `job_read` | When a read run succeeds. The body is the fit and its reasons. A failed read run is a `run_failed` instead | none | `job_id` |
 | `follow_up` | At every tick, for jobs whose `follow_up_on` is from 7 days ago to today in the user's timezone, except `rejected`, `withdrawn` and `not_proceeding` ones | `follow_up:<job id>:<date>` | `job_id` |
 
 A notification with a `dedupe_key` is made only if the user has none with that key, so read ones
@@ -295,6 +299,8 @@ erDiagram
         int jobs_removed
         jsonb usage_before
         jsonb usage_after
+        int job_id FK "a read run's job"
+        text url "a read run's link, before its job exists"
     }
     companies {
         int id PK
@@ -332,6 +338,7 @@ erDiagram
         date follow_up_on
         text notes
         text posting_text "the feed's text, for tailoring"
+        text board_url "the posting on the board an embedded page shows"
         timestamptz created_at
     }
     job_events {
@@ -416,7 +423,8 @@ erDiagram
 
 | Columns | Written by |
 |---|---|
-| `company`, `title`, `url`, `source`, `source_url`, `remote_rules`, `compensation`, `contract_type`, `posted_on`, `fit_score`, `fit_rationale`, `details` | the scout, Add job and the import |
+| `company`, `title`, `url`, `source`, `source_url`, `remote_rules`, `compensation`, `contract_type`, `posted_on`, `fit_score`, `fit_rationale`, `details` | the scout, Add job and the import. Read runs write all but `company`, `title`, `url` and the sources of a saved job |
+| `board_url` | posting checks and read runs |
 | `posting_status`, `failed_checks`, `last_checked_at` | posting checks, the scout, the import and the posting buttons |
 | `removed_by_user` | the posting buttons only |
 | `application_status` | never directly: it is recalculated from the timeline whenever an event is added or deleted |
@@ -432,12 +440,12 @@ changes (see [Matching](#matching)).
 | `jobs.posting_status` | `open`, `unverified`, `removed` |
 | `jobs.application_status` | `new`, `interested`, `applied`, `screening`, `interviewing`, `offer`, `rejected`, `ghosted`, `withdrawn`, `not_proceeding` |
 | `jobs.source` | `Added by you`, `Old tracker`, a feed name such as `Remotive`, `<company> careers` for a career board, or `claude` / `codex` when the AI found the job itself |
-| `job_events.type` | `found`, `note`, `posting_removed`, `posting_reopened`, `cv_made`, or any application status |
-| `job_events.actor` | `you`, `scout`, `posting check`, `import` |
+| `job_events.type` | `found`, `note`, `posting_removed`, `posting_reopened`, `cv_made`, `details_updated`, or any application status |
+| `job_events.actor` | `you`, `scout`, `posting check`, `import`, `AI` |
 | `runs.provider` | `claude`, `codex`, `posting check` |
-| `runs.trigger` | `schedule`, `manual`, `tailor` (picking a CV's items, with `prompt_id` null) |
+| `runs.trigger` | `schedule`, `manual`, `tailor` (picking a CV's items, with `prompt_id` null), `read` (reading one job, with `prompt_id` the criteria or null) |
 | `runs.status` | `queued`, `running`, `succeeded`, `failed` |
-| `notifications.kind` | `run_failed`, `new_jobs`, `plan_limit`, `follow_up`, `cv_picked` |
+| `notifications.kind` | `run_failed`, `new_jobs`, `plan_limit`, `follow_up`, `cv_picked`, `job_read` |
 | `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `personio`, `teamtailor`, `workable`, or null for an excluded company without a board |
 
 "Not found once" and "removed by you" are only labels in the frontend. The first means
@@ -456,6 +464,7 @@ Alembic migrations live in `backend/migrations/versions/`, and the api applies t
 | `976904993ceb` | `20261205_notifications.py` | `notifications` |
 | `5d2c8e7a41b9` | `20261206_remote_from.py` | `prompts.remote_from` |
 | `c00fd8a6babc` | `20261207_cv_profile.py` | `jobs.posting_text`, `cv_profiles`, `cv_jobs`, `cv_roles`, `tailored_cvs` |
+| `a7e3f19c0d52` | `20261208_read_jobs.py` | `runs.job_id`, `runs.url`, `jobs.board_url` |
 
 The README shows how to generate a new one after changing `models.py`. A test runs `alembic check`
 after upgrading an empty database, so a model change without its migration fails CI. Alembic
@@ -620,6 +629,28 @@ warning. The result is then checked by cv-gen. Warnings go to `tailored_cvs.warn
 The posting's text is the one you pasted, else `jobs.posting_text` if it has at least 200
 characters, else the job's page read once through the same address checks as posting checks.
 
+### Reading one job
+
+A `read` run (`reading.read_job`) first reads the posting without AI through
+`posting_reader.read_posting`: a board link through the board's API, an embedded board through
+`posting_check.find_on_board`, else the page's schema.org `JobPosting` JSON-LD, else its text if
+it has at least 500 characters. A run for a link that isn't saved yet creates the job from the
+company and title read, or from the AI's answer when only text was read. Code-read facts only fill
+empty fields.
+
+The prompt has the chosen prompt's body, if any, the candidate sections as in a scout prompt, and
+one `<posting>` data section escaped like the scout's, with at most 15,000 characters of the
+posting's text. With text the AI gets no tools; without it, web search and the blocked-site rules.
+The answer follows `reading.SCHEMA`: `company`, `title`, the facts `remote_rules`,
+`compensation`, `contract_type`, `posted_on` and `level` as `{value, quote}`, `must_have`,
+`nice_to_have`, and the scout's `evidence`, `matched_skills`, `missing_requirements`,
+`seniority_fit`, `fit_rationale` and `fit_score`.
+
+A fact replaces a saved value only when its quote, compared without case, spacing or curly quotes,
+is in the posting's text. `level`, `must_have` and `nice_to_have` go into `details` as `Level`,
+`Must have` and `Nice to have`. Changes are listed in one `details_updated` event by `AI`. A
+company or title that differs from the saved one is a warning in the run's `error`.
+
 ### Postings from feeds and boards
 
 Feed and board readers turn every source's own format into one internal type, `Posting` in
@@ -680,6 +711,7 @@ jobs point at it.
 | Link | Result |
 |---|---|
 | A posting on a supported career board | `open` if the board's API lists its ID, `removed` if not, `unclear` if the board can't be read |
+| A company page showing an Ashby or Greenhouse board (`?ashby_jid=` or `?gh_jid=`) | The first time, the page is read for the boards it loads (at most 3), and the first that lists the ID becomes `jobs.board_url`, which later checks use as above. `unclear` until one does |
 | Any other page, status 404 or 410 | `removed` |
 | Any other status of 400 or more, a network error, an unsafe address, or a redirect to a blocked site | `unclear` |
 | A page whose text says the job is closed | `removed` |
@@ -777,7 +809,9 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `GET /account` | | `{username, timezone, profile}` |
 | `PUT /account` | `{timezone, profile}` | Account. A new timezone moves every schedule's `next_run_at` |
 | `GET /jobs` | | JobSummary list, best fit first, then newest |
-| `POST /jobs` | `{company, title, url?}` | 201 JobDetail. 409 if already tracked |
+| `POST /jobs` | `{company, title, url?, read?: {provider, model?, prompt_id?}}` | 201 JobDetail. 409 if already tracked. With `read` and a link, also queues a read run |
+| `POST /jobs/from-link` | `{url, provider, model?, prompt_id?}` | 201 RunSummary of a queued read run, with `job_id` set when the link is already saved. 409 if that job or link is already being read |
+| `POST /jobs/{id}/read` | `{provider, model?, prompt_id?}` | 201 RunSummary. 422 without a link or posting text, 409 if already being read |
 | `GET /jobs/{id}` | | JobDetail |
 | `PATCH /jobs/{id}` | `{follow_up_on, notes}` | JobDetail |
 | `PUT /jobs/{id}/posting` | `{status: "open" or "removed", note?}` | JobDetail |
@@ -844,18 +878,20 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
   "events": [
     { "id": 7, "type": "found", "actor": "scout", "occurred_at": "2026-12-03T08:17:40Z", "note": null },
     { "id": 9, "type": "applied", "actor": "you", "occurred_at": "2026-12-04T10:00:00Z", "note": "Via their form" }
-  ]
+  ],
+  "reading": false
 }
 ```
 
 That is a JobDetail. A JobSummary has only the fields above the blank line. `company_excluded`
-says whether a company with the job's company key is excluded. Events are oldest first. The job
-page's **Exclude company** sends `POST /companies` with the job's company name.
+says whether a company with the job's company key is excluded, and `reading` whether a read run
+for the job is queued or running. Events are oldest first. The job page's **Exclude company**
+sends `POST /companies` with the job's company name.
 
 A RunSummary has `id`, `schedule_id`, `prompt_id`, `provider`, `model`, `trigger`, `status`, the
-three timestamps, `summary`, `error`, `jobs_new`, `jobs_updated`, `jobs_removed`, `usage_before`
-and `usage_after`. RunDetail adds `prompt_text` and `raw_output`. For a posting check,
-`jobs_updated` counts postings still open and `jobs_removed` counts postings removed by that check.
+three timestamps, `summary`, `error`, `jobs_new`, `jobs_updated`, `jobs_removed`, `usage_before`,
+`usage_after` and `job_id` (a read run's job). RunDetail adds `prompt_text` and `raw_output`. For a
+posting check, `jobs_updated` counts postings still open and `jobs_removed` counts postings removed by that check.
 
 A Notification has `id`, `kind`, `title`, `body` (may be empty), `run_id`, `job_id`, `created_at`
 and `read_at`. `dedupe_key` isn't sent.

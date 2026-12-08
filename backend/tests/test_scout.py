@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import func, select
 
-from app import tailoring
+from app import reading, tailoring
 from app.jobs import add_event, new_job
 from app.models import Company, Job, Run, now
 from app.scout import prompt_builder, worker
@@ -272,6 +272,7 @@ def test_schema_meets_openai_strict_rules():
 
     check(json.loads(SCHEMA))
     check(json.loads(tailoring.SCHEMA))
+    check(json.loads(reading.SCHEMA))
     assert Job.application_status.key not in SCHEMA
 
 

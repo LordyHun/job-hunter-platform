@@ -4,7 +4,7 @@ Shared memory for agents working on this repository: where the project stands, t
 it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
 install and data go in the git-ignored `private/MEMORY.md`.
 
-## Current state (2026-12-07)
+## Current state (2026-12-08)
 
 **Built**
 
@@ -25,6 +25,10 @@ install and data go in the git-ignored `private/MEMORY.md`.
   and makes a PDF through cv-gen (2026-12-07, pull request 44).
 - Notifications in the app, with read tracking: failed runs, new jobs, a ChatGPT plan limit 80%
   used, and follow-up dates. Docker's logs are limited to 50 MB per container.
+- Jobs from a link alone, and **Read with AI** on any job (issue 46, 2026-12-08): the posting is
+  read without AI where its board or page allows, then an AI pulls out its facts with quotes and
+  scores it. Embedded Ashby and Greenhouse boards (`?ashby_jid=`, `?gh_jid=`) are found and
+  checked through the board's API.
 - Docs in `docs/`, and these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
@@ -81,6 +85,33 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-08
+
+- **Read and score a job from its link, and Read with AI (issue 46).** At the owner's request,
+  after a job added by link stayed almost empty. **Add job** takes a link alone (company and title
+  optional), and the job page has **Read with AI**. Both queue a `read` run (migration
+  `a7e3f19c0d52`: `runs.job_id`, `runs.url`, `jobs.board_url`). The worker reads the posting
+  without AI first (`sources/posting_reader.py`: the board's API, an embedded board, the page's
+  JSON-LD `JobPosting`, else its text), then the AI returns facts with quotes and a fit score
+  (`reading.py`), with web search only when no text could be read. Decided with the owner: an AI
+  fact replaces a saved one only when its quote is found in the posting's text, otherwise it
+  fills empty fields only; company, title and the user's fields never change; each change goes on
+  the timeline. The AI and criteria prompt are chosen in the form and remembered in the browser,
+  defaulting to ChatGPT and the first prompt (the owner hadn't answered those questions; easy to
+  change in `ReadWithAi.tsx`). Embedded boards (`?ashby_jid=`, `?gh_jid=`): posting checks read
+  the page once for the board it loads, keep the posting's board link if that board lists it,
+  and are unclear until then, never open. A read run with a prompt doesn't count as that prompt's
+  search or block its runs. Verified on a separate project: ruff, mypy, Biome, `tsc` and 256
+  backend tests pass, and seven checks each undid one piece and saw a test fail. The three PDF
+  tests couldn't run there (no Pango; Debian's mirror was blocked), so CI covers them. In the
+  browser on a test copy with made-up data, through the worker's own code with only the board read
+  and the AI's answer staged: a link alone showed "Reading the posting" and opened the new job
+  with its facts, fit and a "Details updated" entry; Read with AI on a feed job replaced its
+  quoted remote rules, kept its pay (the quote wasn't in the posting) and filled the contract;
+  the form fit a phone-sized screen. Not tried: a real AI run, or a real embedded page (this
+  environment couldn't reach the owner's example site). Open: the owner's three open questions in
+  issue 46 (criteria, AI, scoring on add) were built with the recommended answers.
 
 ### 2026-12-07
 

@@ -3,12 +3,13 @@ import { useDidUpdate } from "@mantine/hooks";
 import { Fragment } from "react";
 import { Link } from "react-router";
 
-import { isActive, type Prompt, queryClient, useApi, useRuns, useSend } from "./api";
+import { isActive, isForOneJob, type Prompt, queryClient, useApi, useRuns, useSend } from "./api";
 import { formatDate, formatTime, limitName, PROVIDERS } from "./labels";
 
 export function RunScout() {
   const { data: prompts = [] } = useApi<Prompt[]>("/prompts");
-  const { data: runs = [] } = useRuns();
+  const { data: allRuns = [] } = useRuns();
+  const runs = allRuns.filter((run) => !isForOneJob(run));
   const send = useSend();
   const active = runs.find(isActive);
   const busy = !!active || send.isPending;
@@ -16,13 +17,14 @@ export function RunScout() {
   const check = runs.find((run) => run.provider === "posting check" && !isActive(run));
   const usage = scout?.usage_after;
 
-  // Shows what changed as soon as a run finishes.
+  // Shows what changed as soon as a run finishes, including one that read a single job.
+  const anyActive = allRuns.some(isActive);
   useDidUpdate(() => {
-    if (!active) {
+    if (!anyActive) {
       queryClient.invalidateQueries({ queryKey: ["/jobs"] });
       queryClient.invalidateQueries({ queryKey: ["/notifications"] });
     }
-  }, [!active]);
+  }, [anyActive]);
 
   return (
     <Stack gap="xs">
