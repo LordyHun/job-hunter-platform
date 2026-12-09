@@ -374,4 +374,114 @@ def test_postings_not_open_to_where_you_live_are_left_out(db, user, schedule, sc
     assert sorted(sent()) == ["Acme 1", "Acme 4", "Acme 5"]
     schedule.prompt.remote_from = ""
     db.commit()
-    assert len(sent()) == 5
+    # The others were sent once already.
+    assert sorted(sent()) == ["Acme 2", "Acme 3"]
+
+
+def sent_companies(run: Run) -> list[str]:
+    section = (run.prompt_text or "").split("<new_postings>")[1].split("</new_postings>")[0]
+    return [json.loads(line)["company"] for line in section.strip().splitlines()]
+
+
+def test_watched_boards_send_old_roles_once_and_feeds_keep_the_window(
+    db, user, schedule, scout, monkeypatch
+):
+    def posting(company: str, days_ago: int, board_id: str = "", number: int = 1) -> Posting:
+        return Posting(
+            source=f"{company} source",
+            company=company,
+            title="Python Engineer",
+            url=f"https://{company.lower()}.test/jobs/{number}",
+            board_id=board_id,
+            published_at=now() - timedelta(days=days_ago),
+        )
+
+    board = [posting("Acme", 70, board_id="1")]
+    feed = [posting("Globex", 70), posting("Initech", 0)]
+    monkeypatch.setattr(prompt_builder, "read_feeds", lambda keywords: feed)
+    monkeypatch.setattr(prompt_builder, "read_board", lambda kind, slug, name: board)
+    acme = Company(
+        user_id=user.id, name="Acme", name_key="acme", board_kind="ashby", board_slug="a"
+    )
+    db.add(acme)
+    schedule.prompt.feed_keywords = "python"
+    db.commit()
+
+    assert sorted(sent_companies(scout())) == ["Acme", "Initech"]
+    assert sent_companies(scout()) == []  # judged once
+    # Reposted under a new link, it is a new posting.
+    board.append(posting("Acme", 0, board_id="2", number=2))
+    assert sent_companies(scout()) == ["Acme"]
+
+
+def test_postings_are_remembered_only_when_the_run_succeeds(db, user, schedule, monkeypatch):
+    feed = [
+        Posting(
+            source="Feed",
+            company="Acme",
+            title="Python Engineer",
+            url="https://acme.test/jobs/1",
+            published_at=now(),
+        )
+    ]
+    monkeypatch.setattr(prompt_builder, "read_feeds", lambda keywords: feed)
+    schedule.prompt.feed_keywords = "python"
+    db.commit()
+
+    def run(answer: str) -> Run:
+        monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: answer)
+        row = new_run(schedule, "manual")
+        db.add(row)
+        db.commit()
+        worker.execute(db, row)
+        return row
+
+    assert run("not JSON").status == "failed"
+    done = json.dumps({"summary": "Done", "jobs": [], "rechecks": []})
+    assert sent_companies(run(done)) == ["Acme"]
+    assert sent_companies(run(done)) == []
+
+
+def test_contract_projects_need_the_keyword_in_title_or_skills(
+    db, user, schedule, scout, monkeypatch
+):
+    def project(number: int, title: str, skills: list[str]) -> Posting:
+        return Posting(
+            source="Portal",
+            company=f"Broker {number}",
+            title=title,
+            url=f"https://portal.test/projects/{number}",
+            description="Ansible and Terraform. Python a plus.",
+            published_at=now(),
+            contract=True,
+            skills=skills,
+        )
+
+    feed = [
+        project(1, "Automation Architect", []),
+        project(2, "Python Backend Developer", []),
+        project(3, "Backend Developer", ["Python", "PostgreSQL"]),
+    ]
+    job = Posting(
+        source="Feed",
+        company="Acme",
+        title="Platform Engineer",
+        url="https://acme.test/jobs/1",
+        description="We use Python.",
+        published_at=now(),
+    )
+    monkeypatch.setattr(prompt_builder, "read_feeds", lambda keywords: [*feed, job])
+    schedule.prompt.feed_keywords = "python"
+    db.commit()
+    assert sorted(sent_companies(scout())) == ["Acme", "Broker 2", "Broker 3"]
+
+
+def test_known_jobs_carry_their_links(db, user, scout):
+    db.add(new_job(user.id, "Acme", "Engineer", "https://acme.test/jobs/1", source="t", details={}))
+    db.commit()
+    section = scout().prompt_text.split("<known_jobs>")[1].split("</known_jobs>")[0]
+    assert json.loads(section.strip()) == {
+        "company": "Acme",
+        "title": "Engineer",
+        "url": "https://acme.test/jobs/1",
+    }

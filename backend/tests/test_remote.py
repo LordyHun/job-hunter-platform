@@ -20,6 +20,18 @@ def posting(
     )
 
 
+def test_a_boards_work_mode_outranks_its_text():
+    hybrid = posting("EU", description="Work remote two days a week.")
+    hybrid.work_mode = "hybrid"
+    assert left_out(hybrid, HOME) == "not remote"
+    hybrid.work_mode = "onsite"
+    assert left_out(hybrid, HOME) == "not remote"
+    remote = posting("Lisbon")  # nothing in its text says remote
+    assert left_out(remote, HOME) == "not remote"
+    remote.work_mode = "remote"
+    assert left_out(remote, HOME) is None
+
+
 def test_roles_from_sites_with_only_remote_roles_count_as_remote():
     assert left_out(posting("Europe"), HOME) == "not remote"
     assert left_out(posting("Europe", remote=True), HOME) is None

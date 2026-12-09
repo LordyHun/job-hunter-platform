@@ -1,7 +1,7 @@
 """What every reader of job postings shares."""
 
 import html
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
@@ -38,6 +38,10 @@ class Posting:
     # The share of the work done remotely, in percent, where a project portal says.
     remote_share: int | None = None
     contract: bool = False  # a freelance or contract project rather than a job
+    # "remote", "hybrid" or "onsite" where a board says so in a field of its own, else "".
+    work_mode: str = ""
+    # The skills a project portal tags a project with.
+    skills: list[str] = field(default_factory=list)
 
 
 class _TextReader(HTMLParser):

@@ -54,6 +54,10 @@ def fm_project(number: int, kind: str = "contracting", share: int = 100, **chang
         "projectContractType": {"type": kind, "remoteInPercent": share},
         "links": {"project": FM_PAGE.removeprefix(projects.FREELANCERMAP)},
         "embedding": [0.1, 0.2],
+        "skills": [
+            {"de": "Python", "en": "Python", "url": "/projekte/python"},
+            {"de": "Datenbanken", "en": "Databases", "url": "/projekte/datenbanken"},
+        ],
     } | changes
 
 
@@ -156,6 +160,7 @@ def test_reads_fully_remote_freelance_projects_from_freelancermap(web):
         True,
     )
     assert project.salary == "EUR 95 (hour)"
+    assert project.skills == ["Python", "Databases"]
     assert project.description == (
         "Client location: Springfield, Germany. Start: asap. Duration: 12 months. "
         "For our client we need a Python developer. Stundensatz: max. 95 €/h"
@@ -215,6 +220,7 @@ def test_reads_gulp_projects_with_their_details_once(web, monkeypatch):
         "",
     )
     assert "Jane" not in agency.description
+    assert (agency.skills, client.skills) == (["Python", "PostgreSQL"], [])
     assert agency.published_at == datetime(2026, 12, 9, 12, 30, 22, 501000, tzinfo=UTC)
     assert (broker.company, broker.salary, broker.remote_share) == (
         "Globex Consulting",

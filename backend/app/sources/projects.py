@@ -125,6 +125,11 @@ def freelancermap_project(project: dict) -> Posting:
         remote=True,
         remote_share=100,
         contract=True,
+        skills=[
+            plain_text(skill.get("en") or skill.get("de"))
+            for skill in project.get("skills") or []
+            if isinstance(skill, dict)
+        ],
     )
 
 
@@ -189,7 +194,8 @@ def gulp_project(project: dict) -> Posting:
     if not gulp_api(url):
         raise ValueError("Not a project's page")
     details = project.get("details") or {}
-    listed = structured_posting(_job_data(details), url)[0]
+    data = _job_data(details)
+    listed = structured_posting(data, url)[0]
     company = project.get("companyName") or GULP_COMPANIES.get(project.get("type") or "")
     location = plain_text(project.get("location"))
     title = plain_text(project["title"])
@@ -207,7 +213,17 @@ def gulp_project(project: dict) -> Posting:
         published_at=to_datetime(project.get("originalPublicationDate")),
         remote_share=remote_share(title, location, text),
         contract=True,
+        skills=data.get("skill_list") or [],
     )
+
+
+def skill_list(markup: object) -> list[str]:
+    """The skills of a list in HTML, or of text separated by commas."""
+    if not isinstance(markup, str):
+        return []
+    items = re.findall(r"<li[^>]*>(.*?)</li>", markup, re.DOTALL | re.IGNORECASE)
+    names = [plain_text(i) for i in items] if items else plain_text(markup).split(",")
+    return [name.strip() for name in names if name.strip()]
 
 
 def _job_data(details: dict) -> dict:
@@ -219,6 +235,7 @@ def _job_data(details: dict) -> dict:
         return {}
     if not isinstance(data, dict):
         return {}
+    data["skill_list"] = skill_list(data.get("skills"))
     skills = plain_text(data.get("skills"))
     description = plain_text(data.get("description"))
     data["description"] = f"{description} Skills: {skills}" if skills else description

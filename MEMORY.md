@@ -97,6 +97,27 @@ Newest first.
 
 ### 2026-12-09
 
+- **Watched boards' older roles, postings judged once, and contract projects (issue 42).** At
+  the owner's request, after a read-only dry run on their install showed where scout runs lost
+  roles: 78% of fetched postings were older than the search window, so a newly watched company's
+  open roles never reached the AI, while project portals' postings (mostly not Python roles)
+  filled a third of the 60 places and runs a few hours apart re-sent the same postings. Now a
+  new table `sent_postings` (migration `f3a9c1d7e5b8`) remembers each posting sent, by link
+  key, once a run succeeds, and later runs leave it out; watched boards' postings skip the date
+  window (feeds keep it); a contract project must name a feed keyword in its title or skill
+  tags (freelancermap's `skills`, GULP's JSON-LD skills); `Posting.work_mode` from Ashby's and
+  Lever's `workplaceType` and Teamtailor's `remoteStatus` leaves hybrid and on-site roles out
+  under Remote from; `known_jobs` lines carry the job's link (blocked links as null) and the
+  prompt says a posting under another link is judged on its own, and that listed postings are
+  judged whatever their date. Verified: ruff, mypy and 341 tests pass (12 new; 348 after merging pull request 53), six checks each
+  undid one piece and saw a test fail, and the migration went down and up. Run outside Docker
+  (Python 3.15.0b4, Postgres 16). freelancermap's live list was looked at in a browser: all 22
+  "python" projects named Python in their text, 2 in their titles, and most had no skill tags.
+  The two watched boards that returned nothing (a Lever and a Workable board) were checked in a
+  browser and really list no roles. Not tried: a real run; the first one after deploying has a
+  backlog of old board roles, which the 60 places spread over several runs. Pull request 53 merged
+  first, so this migration follows its `e2b7c4d9f160`.
+
 - **When each job last changed, and the jobs each run changed.** At the owner's request: a run
   that removed a job didn't say which. Runs never delete jobs; they mark the posting removed, so
   the job was in Closed or All with nothing pointing to it. Migration `e2b7c4d9f160` adds

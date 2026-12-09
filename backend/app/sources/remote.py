@@ -212,9 +212,17 @@ def left_out(posting: Posting, home: Collection[str]) -> str | None:
     # A project portal's share, as in "80% remote": the rest is in the client's office.
     if posting.remote_share is not None and posting.remote_share < 100:
         return "not remote"
-    if not posting.remote and (
-        not _REMOTE.search(f"{where} {posting.description}")
-        or (_ON_SITE.search(where) and not _REMOTE.search(where))
+    # A board's own field outranks its text, where a hybrid role's description often says
+    # "remote" for the days at home.
+    if posting.work_mode in ("hybrid", "onsite"):
+        return "not remote"
+    if (
+        not posting.remote
+        and posting.work_mode != "remote"
+        and (
+            not _REMOTE.search(f"{where} {posting.description}")
+            or (_ON_SITE.search(where) and not _REMOTE.search(where))
+        )
     ):
         return "not remote"
     # The description isn't read for places. Where a posting names only other places, the ones in
