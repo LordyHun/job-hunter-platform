@@ -30,6 +30,8 @@ def web(monkeypatch):
         return httpx.Response(status, json=answer, request=request)
 
     monkeypatch.setattr(httpx, "get", get)
+    # GULP's search: the keyword is in the body, and is added to the address here.
+    monkeypatch.setattr(httpx, "post", lambda url, json, **_: get(f"{url}?query={json['query']}"))
     monkeypatch.setattr(feeds, "_answers", {})
     return web
 
@@ -276,12 +278,12 @@ def test_feeds_survive_failures_and_ask_once(web):
             "Bread & Bun Baker",
             "EUR 30,000 - 40,000 (yearly)",
         )
-    assert len(web.requests) == len(set(web.requests)) == 14
+    assert len(web.requests) == len(set(web.requests)) == 20
     assert not any("ignored" in address for address in web.requests)
 
 
 def test_feeds_are_asked_again_after_six_hours(web, monkeypatch):
-    for hours, requests in [(1, 8), (6.9, 8), (7.1, 16)]:
+    for hours, requests in [(1, 10), (6.9, 10), (7.1, 20)]:
         monkeypatch.setattr(feeds.time, "monotonic", lambda hours=hours: hours * 3600)
         feeds.read_feeds(["baker"])
         assert len(web.requests) == requests

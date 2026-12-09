@@ -147,7 +147,8 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
     # Never replace a known fact with "unknown".
     facts = {
         "remote_rules": found.remote_rules,
-        "contract_type": found.contract_type,
+        "contract_type": found.contract_type
+        or ("freelance or contract" if listed and listed.contract else None),
         "posted_on": _date(found.posted_on),
     }
     for field, value in facts.items():

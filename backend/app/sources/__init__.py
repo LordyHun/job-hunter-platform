@@ -35,6 +35,9 @@ class Posting:
     board_id: str = ""
     published_at: datetime | None = None
     remote: bool = False  # from a site that only lists remote roles
+    # The share of the work done remotely, in percent, where a project portal says.
+    remote_share: int | None = None
+    contract: bool = False  # a freelance or contract project rather than a job
 
 
 class _TextReader(HTMLParser):
@@ -121,6 +124,18 @@ def _get(url: str) -> httpx.Response:
 
 def get_json(url: str) -> Any:
     return _get(url).json()
+
+
+def get_text(url: str) -> str:
+    return _get(url).text
+
+
+def post_json(url: str, body: dict) -> Any:
+    """For the few sites whose searches are only asked by POST."""
+    with time_limit(FETCH_SECONDS, too_slow()):
+        response = httpx.post(url, json=body, headers=HEADERS, timeout=30)
+    response.raise_for_status()
+    return response.json()
 
 
 def get_jobs(url: str) -> list:

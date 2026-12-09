@@ -15,6 +15,7 @@ from app.scout import prompt_builder, worker
 from app.scout.schedule import READ
 from app.sources import posting_check, posting_reader
 from app.sources.career_boards import boards_named_in, embedded_posting, posting_link
+from app.sources.job_data import job_posting_data, structured_posting
 from app.sources.posting_check import check_job, check_posting
 from app.sources.posting_reader import read_posting
 
@@ -184,9 +185,9 @@ JSON_LD = {
 
 def test_reads_a_page_with_job_data():
     page = f'<script type="application/ld+json">{json.dumps(JSON_LD)}</script><p>Hi</p>'
-    found = posting_reader.job_posting_data(page)
+    found = job_posting_data(page)
     assert found
-    posting, contract = posting_reader._structured(found, "https://acme.test/jobs/1")
+    posting, contract = structured_posting(found, "https://acme.test/jobs/1")
     assert (posting.company, posting.title, posting.description) == (
         "Acme Rockets",
         "Data Engineer",
@@ -197,7 +198,7 @@ def test_reads_a_page_with_job_data():
     assert posting.published_at
     assert posting.published_at.date().isoformat() == "2026-11-30"
     broken = '<script type="application/ld+json">{oops</script>'
-    assert posting_reader.job_posting_data(broken) is None
+    assert job_posting_data(broken) is None
 
 
 def test_reads_page_text_and_says_when_it_cannot(web):
