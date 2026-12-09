@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from app.sources import feeds, plain_text
-from app.sources.career_boards import board_from_url, posting_from_url, read_board
+from app.sources.career_boards import board_from_url, posting_from_url, read_board, work_mode
 from app.sources.closed_notice import says_closed
 
 ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -184,6 +184,17 @@ def test_reads_boards(web, kind):
     assert posting_from_url(role.url) == (kind, "bakery", role.board_id)
     if kind in ("ashby", "greenhouse", "lever"):  # the others publish no pay
         assert role.salary in ("€30K - €40K", "EUR 30,000 - 40,000")
+    # Ashby, Lever and Teamtailor say how remote a role is in a field of its own.
+    assert role.work_mode == ("remote" if kind in ("ashby", "lever", "teamtailor") else "")
+
+
+@pytest.mark.parametrize(
+    ("value", "mode"),
+    [("Hybrid", "hybrid"), ("OnSite", "onsite"), ("on-site", "onsite"), ("none", "onsite"),
+     ("unspecified", ""), ("temporary", ""), (None, "")],
+)  # fmt: skip
+def test_work_modes(value, mode):
+    assert work_mode(value) == mode
 
 
 def test_personio_postings_in_english_or_the_default_language(web):

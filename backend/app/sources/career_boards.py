@@ -106,6 +106,21 @@ def posting_link(kind: str, slug: str, posting_id: str) -> str:
     return POSTING_LINKS[kind].format(quote(slug, safe=""), posting_id)
 
 
+# What each board calls remote, hybrid and on-site work, in the field read for work_mode.
+WORK_MODES = {
+    "remote": "remote",
+    "hybrid": "hybrid",
+    "onsite": "onsite",
+    "fully": "remote",  # Teamtailor's remoteStatus
+    "none": "onsite",
+}
+
+
+def work_mode(value: object) -> str:
+    """ "remote", "hybrid" or "onsite", or "" when the board doesn't say."""
+    return WORK_MODES.get(str(value or "").lower().replace("-", "").replace("_", ""), "")
+
+
 def read_board(kind: str, slug: str, company: str = "") -> list[Posting]:
     """Every open role. Raises httpx.HTTPError, KeyError or ValueError if it can't be read."""
     company = company or slug
@@ -145,6 +160,7 @@ def _ashby(job: dict, slug: str) -> dict:
         "board_id": job["id"],
         # Its isRemote is also true for hybrid roles.
         "location": _places(places, job.get("workplaceType") == "Remote"),
+        "work_mode": work_mode(job.get("workplaceType")),
         "salary": (pay or {}).get("scrapeableCompensationSalarySummary") or "",
         "description": plain_text(job.get("descriptionHtml")),
         "published_at": to_datetime(job.get("publishedAt")),
@@ -184,6 +200,7 @@ def _lever(job: dict, slug: str) -> dict:
             place.get("allLocations") or [place.get("location")],
             job.get("workplaceType") == "remote",
         ),
+        "work_mode": work_mode(job.get("workplaceType")),
         "salary": pay_range(
             pay.get("min"), pay.get("max"), pay.get("currency"), pay.get("interval")
         )
@@ -250,6 +267,8 @@ def _teamtailor(item: dict, slug: str) -> dict:
         "url": f"https://{slug}.teamtailor.com/jobs/{posting_id}",
         "board_id": posting_id,
         "location": _places(places, item.get("remoteStatus") == "fully"),
+        # Its "temporary" is remote for now, which says nothing about later.
+        "work_mode": work_mode(item.get("remoteStatus")),
         "description": plain_text(item.get("description")),
         "published_at": to_datetime(item.get("pubDate")),
     }

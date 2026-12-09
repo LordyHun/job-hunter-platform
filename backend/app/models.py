@@ -242,6 +242,20 @@ class JobScore(Base):
     job: Mapped[Job] = relationship(back_populates="scores")
 
 
+class SentPosting(Base):
+    """A posting the scout has sent to the AI, so that it is judged once. A posting is known by
+    its link: one reposted under a new link is new."""
+
+    __tablename__ = "sent_postings"
+    __table_args__ = (UniqueConstraint("user_id", "link_key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    link_key: Mapped[str]
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    sent_at: Mapped[datetime] = mapped_column(default=now)
+
+
 class Notification(Base):
     """Something to tell the user, written by the worker. Read ones are kept as a record."""
 

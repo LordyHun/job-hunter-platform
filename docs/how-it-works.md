@@ -134,15 +134,22 @@ pay text without figures, such as "Competitive".
 
 Postings from feeds and boards are only passed to the AI if they:
 
-- mention one of the prompt's feed keywords in the title or description,
-- were published inside the search window,
+- mention one of the prompt's feed keywords in the title or description. A contract project
+  must name it in its title or its skills: the portals' searches find any project whose text
+  mentions the keyword, such as "Python a plus" in an Ansible project,
+- haven't been sent to the AI before. Each posting is judged once, by its link, so a posting
+  reposted under a new link counts as new. A run that fails doesn't count as having sent them,
+- were published inside the search window, for feeds. A watched career board's roles are sent
+  whatever their age, so the roles already open at a company you start watching are judged too.
+  The first runs after that work through them, up to 60 at a time,
 - aren't from an excluded company,
 - aren't saved already. A saved job whose posting a check removed still counts as new, because the
   role may be advertised again, and
 - may be remote roles open to you, if the prompt's **Remote from** lists the countries an employer
   can hire you in: usually where you are registered for tax, which may not be where you are. Only
   clear cases are left out, without AI: a posting that never says remote (or says onsite or
-  hybrid), and one whose location or title names only other places, such as "US only", and not
+  hybrid), one that Ashby, Lever or Teamtailor marks as hybrid or on-site in a field of its own,
+  whatever its text says, and one whose location or title names only other places, such as "US only", and not
   your country, a region it is in (such as the EU, Europe or EMEA) or "anywhere". Places named in
   the description don't change that: in real postings they were "anywhere in Poland", "a global
   leader", privacy notices for the European Economic Area or "the EU AI Act", not where the
@@ -195,7 +202,7 @@ The prompt is built from your own text plus sections the app adds:
 | About the candidate | Your preferences, then a summary of your detailed profile: headline, summary, skills, highlights, and each job that isn't hidden with its technologies and bullet points. Never your contact details or wording variants |
 | How to work | Today's date, the search window, and rules: return only roles that fit, confirm each on the employer's own page, never open LinkedIn or levels.fyi, use null for anything unverified |
 | `excluded_companies` | Companies you excluded |
-| `known_jobs` | Your 150 newest jobs, so the AI doesn't return them again. Jobs a check removed are left out, so a role advertised again can be found |
+| `known_jobs` | Your 150 newest jobs with their links, so the AI doesn't return them again. Jobs a check removed are left out, so a role advertised again can be found. A posting under another link, such as the remote twin of an office role, is judged on its own |
 | `jobs_to_recheck` | Up to 10 jobs whose pages the free check couldn't read |
 | `new_postings` | Up to 60 postings from feeds and career boards to judge |
 

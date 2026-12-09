@@ -259,6 +259,8 @@ erDiagram
     schedules |o--o{ runs : "started"
     jobs ||--o{ job_events : "timeline"
     jobs ||--o{ job_scores : "profile fits"
+    users ||--o{ sent_postings : "sent to the AI"
+    runs |o--o{ sent_postings : "first sent by"
     users ||--o{ notifications : owns
     runs |o--o{ notifications : "about"
     jobs |o--o{ notifications : "about"
@@ -386,6 +388,13 @@ erDiagram
         timestamptz occurred_at
         text note
     }
+    sent_postings {
+        int id PK
+        int user_id FK
+        text link_key UK "with user_id"
+        int run_id FK
+        timestamptz sent_at
+    }
     job_scores {
         int id PK
         int job_id FK
@@ -467,6 +476,7 @@ erDiagram
 | `job_events.job_id` | `ON DELETE CASCADE` |
 | `notifications` unique on `(user_id, dedupe_key)` | A follow-up date or plan limit period is told once. Rows without a key don't collide |
 | `notifications.run_id`, `notifications.job_id` | `ON DELETE SET NULL`: notifications are kept |
+| `sent_postings` unique on `(user_id, link_key)` | A posting is sent to the AI once. `run_id` is `ON DELETE SET NULL` |
 | `cv_profiles` unique on `user_id`, `cv_jobs` on `(user_id, slug)`, `cv_roles` on `(user_id, name)` | One profile per user, and IDs as cv-gen needs them |
 | `tailored_cvs.job_id` | Indexed, `ON DELETE CASCADE`: a job's CVs go with it |
 | `tailored_cvs.run_id` | `ON DELETE SET NULL` |
@@ -517,6 +527,7 @@ Alembic migrations live in `backend/migrations/versions/`, and the api applies t
 | `5d2c8e7a41b9` | `20261206_remote_from.py` | `prompts.remote_from` |
 | `c00fd8a6babc` | `20261207_cv_profile.py` | `jobs.posting_text`, `cv_profiles`, `cv_jobs`, `cv_roles`, `tailored_cvs` |
 | `a7e3f19c0d52` | `20261208_read_jobs.py` | `runs.job_id`, `runs.url`, `jobs.board_url` |
+| `f3a9c1d7e5b8` | `20261209_sent_postings.py` | `sent_postings` |
 
 The README shows how to generate a new one after changing `models.py`. A test runs `alembic check`
 after upgrading an empty database, so a model change without its migration fails CI. Alembic
@@ -572,7 +583,7 @@ Today is <date>. Search the web for roles posted since <date> ...
 - rules for the answer
 
 <excluded_companies>   one JSON string per line: a company name
-<known_jobs>           one JSON string per line: "Company: Title", newest first, at most 150
+<known_jobs>           one JSON object per line: company, title and link, newest first, at most 150
 <jobs_to_recheck>      one JSON object per line, at most 10
 <new_postings>         one JSON object per line, at most 60
 ```
@@ -583,7 +594,7 @@ Lines look like this:
 
 ```json
 "Acme"
-"Acme: Senior Engineer"
+{"company": "Acme", "title": "Senior Engineer", "url": "https://jobs.ashbyhq.com/acme/..."}
 {"job_id": 42, "title": "Senior Engineer", "url": "https://boards.greenhouse.io/acme/jobs/1234567"}
 {"number": 1, "company": "Acme", "title": "Senior Engineer", "url": "https://jobs.lever.co/acme/...", "location": "Remote; Berlin", "pay": "EUR 70,000 - 85,000 (annual)", "description": "first 500 characters"}
 ```
@@ -594,7 +605,7 @@ Lines look like this:
 | `MAX_RECHECKS` | 10 |
 | `MAX_POSTINGS` | 60 |
 | Feed keywords used for feed searches | the first 3 |
-| Search window start | two days before the prompt's last successful run, or 7 days ago |
+| Search window start | two days before the prompt's last successful run, or 7 days ago. Feeds' postings must be published after it; watched boards' postings needn't |
 
 ### The AI's answer (`runs.raw_output`)
 
@@ -758,6 +769,12 @@ Feed and board readers turn every source's own format into one internal type, `P
 | `board_id` | The posting's ID on its career board, used by posting checks |
 | `published_at` | UTC datetime, or null |
 | `remote` | True when the source only lists remote roles, such as RemoteOK |
+| `work_mode` | `remote`, `hybrid` or `onsite` from Ashby's and Lever's `workplaceType` and Teamtailor's `remoteStatus`, else empty. Hybrid and on-site postings fail Remote from |
+| `contract` | True for a project portal's freelance or contract project |
+| `skills` | A project portal's skill tags. A contract project must name a feed keyword in its title or these |
+
+Postings sent to the AI are remembered in `sent_postings` by `link_key` (or the lowercased link
+when it has none), after the run succeeds, and later runs leave them out.
 
 ### Reading ChatGPT's limits
 

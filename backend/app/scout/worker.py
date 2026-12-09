@@ -13,7 +13,7 @@ from app import companies, notifications, pay
 from app.db import SessionLocal, engine
 from app.models import Run, Schedule, TailoredCv, User, now
 from app.reading import read_job
-from app.scout.prompt_builder import build_prompt
+from app.scout.prompt_builder import build_prompt, remember_sent
 from app.scout.results import save_results
 from app.scout.runners import claude, codex
 from app.scout.schedule import ACTIVE, POSTING_CHECK, READ, TAILOR, WEBSITE, new_run, next_run
@@ -83,6 +83,7 @@ def ask_ai(db: Session, run: Run) -> None:
     run.raw_output = RUNNERS[run.provider](brief.text, run.model)
     db.commit()
     save_results(db, run, run.raw_output, brief.postings, brief.rechecks)
+    remember_sent(db, run, brief.postings)
 
 
 def scout(db: Session, run: Run) -> None:
