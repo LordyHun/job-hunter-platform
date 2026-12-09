@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app import reading
 from app.jobs import add_event, new_job
 from app.models import Job, Notification, Prompt, Run
+from app.pay import set_pay_text
 from app.scout import prompt_builder, worker
 from app.scout.schedule import READ
 from app.sources import posting_check, posting_reader
@@ -220,12 +221,23 @@ def fact(value=None, quote=None) -> dict:
     return {"value": value, "quote": quote}
 
 
+def pay(low=None, high=None, currency=None, period=None, notes=None, quote=None) -> dict:
+    return {
+        "low": low,
+        "high": high,
+        "currency": currency,
+        "period": period,
+        "notes": notes,
+        "quote": quote,
+    }
+
+
 def answer(**changes) -> dict:
     return {
         "company": "Acme",
         "title": "Search Engineer",
         "remote_rules": fact("Remote in Europe", "Fully remote within Europe"),
-        "compensation": fact("€80K", None),
+        "pay": pay(80_000, 80_000, "EUR", "year"),
         "contract_type": fact("Permanent", None),
         "posted_on": fact("2026-12-01", None),
         "level": fact("Senior", "Five years of Python"),
@@ -235,8 +247,8 @@ def answer(**changes) -> dict:
         "matched_skills": ["Python"],
         "missing_requirements": ["Rust"],
         "seniority_fit": "matches",
-        "fit_rationale": "Strong Python match",
-        "fit_score": 81,
+        "profile_fit_rationale": "Strong Python match",
+        "profile_fit": 81,
     } | changes
 
 
@@ -277,11 +289,13 @@ def test_a_link_alone_adds_a_job_with_its_details_and_fit(db, user, web, ai):
         EMBEDDED,
     )
     # The board's facts first, then the AI's where it quoted the posting.
-    assert (job.remote_rules, job.compensation) == ("Remote in Europe", "€70K - €90K")
+    assert job.remote_rules == "Remote in Europe"
+    assert (job.pay_minimum, job.pay_maximum, job.pay_currency) == (70_000, 90_000, "EUR")
+    assert (job.pay_minimum_eur, job.pay_maximum_eur, job.pay_notes) == (70_000, 90_000, None)
     assert (job.contract_type, job.posted_on.isoformat()) == ("Permanent", "2026-12-01")
     assert job.board_url == ON_BOARD
     assert "Five years of Python" in (job.posting_text or "")
-    assert (job.fit_score, job.fit_rationale) == (81, "Strong Python match")
+    assert (job.profile_fit, job.profile_fit_rationale) == (81, "Strong Python match")
     assert job.details["Must have"] == "Python"
     assert job.details["Nice to have"] == "Rust"
     assert job.details["Level"] == "Senior"
@@ -308,10 +322,10 @@ def test_ai_replaces_saved_facts_only_when_it_quotes_the_posting(db, user, web, 
         source="Remotive",
         details={},
         remote_rules="Worldwide",
-        compensation="Competitive",
         posting_text="We are hiring. " * 20 + "Fully remote within Europe. Five years of Python.",
         notes="Call Tom",
     )
+    set_pay_text(job, "€60K plus equity")
     add_event(job, "applied", "you")
     db.add(job)
     db.commit()
@@ -319,13 +333,13 @@ def test_ai_replaces_saved_facts_only_when_it_quotes_the_posting(db, user, web, 
         company="Acme Rockets",
         title="Senior Search Engineer",
         remote_rules=fact("Remote in Europe", "fully   REMOTE within Europe"),
-        compensation=fact("€80K", "Pay: €80K"),  # not in the posting
+        pay=pay(80_000, None, "EUR", "year", quote="Pay: €80K"),  # not in the posting
     )
     run = read_run(db, user, job_id=job.id)
     assert run.status == "succeeded", run.error
     db.refresh(job)
     assert job.remote_rules == "Remote in Europe"
-    assert job.compensation == "Competitive"
+    assert (job.pay_minimum, job.pay_notes) == (60_000, "€60K plus equity")
     assert job.contract_type == "Permanent"  # was empty, so no quote is needed
     assert (job.company, job.title) == ("Acme", "Search Engineer")
     assert (job.notes, job.application_status) == ("Call Tom", "applied")
@@ -335,7 +349,7 @@ def test_ai_replaces_saved_facts_only_when_it_quotes_the_posting(db, user, web, 
     note = event.note or ""
     assert "Remote rules: Remote in Europe (was Worldwide)" in note
     assert "Pay" not in note
-    assert "Fit: 81" in note
+    assert "Profile fit: 81" in note
 
 
 def test_ai_reads_the_web_when_the_page_cannot_be_read(db, user, web, ai):
@@ -346,7 +360,7 @@ def test_ai_reads_the_web_when_the_page_cannot_be_read(db, user, web, ai):
     assert call.web
     assert "linkedin.com" in call.prompt
     job = db.get_one(Job, run.job_id)
-    assert (job.company, job.title, job.fit_score) == ("Acme", "Search Engineer", 81)
+    assert (job.company, job.title, job.profile_fit) == ("Acme", "Search Engineer", 81)
 
 
 def test_a_link_without_company_and_title_fails_clearly(db, user, web, ai):

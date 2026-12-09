@@ -18,8 +18,8 @@ import {
 import { useDisclosure } from "@mantine/hooks";
 import { Link, useParams } from "react-router";
 
-import { type JobDetail, type JobEvent, useApi, useSend } from "../api";
-import { EVENTS, formatDate, formatTime, statusOptions } from "../labels";
+import { type Account, type JobDetail, type JobEvent, useApi, useSend } from "../api";
+import { EVENTS, explainPayFit, formatDate, formatPay, formatTime, statusOptions } from "../labels";
 import { ReadWithAi } from "../ReadWithAi";
 import { Fit, Posting, StatusSelect } from "./Jobs";
 import { TailoredCvs } from "./TailoredCvs";
@@ -28,16 +28,19 @@ export function Job() {
   const { id } = useParams();
   // Checked every few seconds while the AI reads it, to show what it found.
   const { data: job, error } = useApi<JobDetail>(`/jobs/${id}`, (j) => (j?.reading ? 5000 : false));
+  const { data: account } = useApi<Account>("/account");
   if (error) return <Text>{error.message}</Text>;
   if (!job) return <Loader />;
 
   const facts = {
-    Pay: job.compensation,
+    Pay: formatPay(job),
+    "Pay notes": job.pay_notes,
+    "Pay fit": account ? explainPayFit(job, account) : "",
     Remote: job.remote_rules,
     Contract: job.contract_type,
     Posted: formatDate(job.posted_on),
     "Last checked": formatTime(job.last_checked_at),
-    "Why it fits": job.fit_rationale,
+    "Why the profile fits": job.profile_fit_rationale,
     ...job.details,
   };
 
@@ -48,7 +51,14 @@ export function Job() {
           <Title order={2}>{job.title}</Title>
           <Group gap="xs">
             <Text>{job.company}</Text>
-            <Fit score={job.fit_score} />
+            <Text size="sm" c="dimmed">
+              Profile
+            </Text>
+            <Fit score={job.profile_fit} label="Profile fit" />
+            <Text size="sm" c="dimmed">
+              Pay
+            </Text>
+            <Fit score={job.pay_fit} label="Pay fit" />
             <Posting job={job} />
           </Group>
         </div>

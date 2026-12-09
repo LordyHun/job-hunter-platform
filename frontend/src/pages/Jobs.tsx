@@ -19,8 +19,16 @@ import { notifications } from "@mantine/notifications";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { isActive, type Job, type JobDetail, type Run, useApi, useSend } from "../api";
-import { formatDate, STATUSES, statusOptions } from "../labels";
+import {
+  type Account,
+  isActive,
+  type Job,
+  type JobDetail,
+  type Run,
+  useApi,
+  useSend,
+} from "../api";
+import { formatDate, formatPay, payMidpoint, STATUSES, statusOptions } from "../labels";
 import { useReadOptions } from "../ReadWithAi";
 import { RunScout } from "../RunScout";
 
@@ -54,11 +62,12 @@ const postingLabel = (job: Job): keyof typeof POSTING_COLORS => {
 };
 
 type Column = { sortBy?: (job: Job) => string | number | null; highestFirst?: boolean };
-const byFit = (job: Job) => job.fit_score;
+const byFit = (job: Job) => job.profile_fit;
 const COLUMNS: Record<string, Column> = {
-  Fit: { sortBy: byFit, highestFirst: true },
+  Profile: { sortBy: byFit, highestFirst: true },
+  "Pay fit": { sortBy: (j) => j.pay_fit, highestFirst: true },
   Job: { sortBy: (j) => j.company.toLowerCase() },
-  Pay: {}, // free text, so it has no useful order
+  Pay: { sortBy: payMidpoint, highestFirst: true },
   Posting: { sortBy: (j) => Object.keys(POSTING_COLORS).indexOf(postingLabel(j)) },
   Found: { sortBy: (j) => j.created_at, highestFirst: true },
   "Your status": { sortBy: (j) => Object.keys(STATUSES).indexOf(j.application_status) },
@@ -68,6 +77,8 @@ function sorted(jobs: Job[], column: string, descending: boolean) {
   const value = COLUMNS[column]?.sortBy ?? byFit;
   return jobs.toSorted((a, b) => {
     const [x, y] = [value(a), value(b)];
+    // Equal profile fits go by pay fit, best first.
+    if (x === y && value === byFit) return (b.pay_fit ?? -1) - (a.pay_fit ?? -1);
     if (x === y) return 0;
     if (x === null) return 1; // unknown values stay last either way
     if (y === null) return -1;
@@ -75,11 +86,17 @@ function sorted(jobs: Job[], column: string, descending: boolean) {
   });
 }
 
-export function Fit({ score }: { score: number | null }) {
-  if (score === null) return null;
+export function Fit({ score, label }: { score: number | null; label: string }) {
+  if (score === null) {
+    return (
+      <Badge variant="outline" color="gray" miw={44} title={`${label} unknown`}>
+        ?
+      </Badge>
+    );
+  }
   const color = score >= 85 ? "green" : score >= 70 ? "yellow" : "gray";
   return (
-    <Badge color={color} miw={44}>
+    <Badge color={color} miw={44} title={`${label} ${score}`}>
       {score}
     </Badge>
   );
@@ -111,17 +128,30 @@ export function StatusSelect({ job }: { job: Job }) {
 
 export function Jobs() {
   const { data: jobs = [] } = useApi<Job[]>("/jobs");
+  const { data: account } = useApi<Account>("/account");
+  const minimum = account?.pay_minimum ?? null;
+  const [hideLowPay, setHideLowPay] = useLocalStorage({
+    key: "jobs-hide-low-pay",
+    defaultValue: false,
+    getInitialValueInEffect: false,
+  });
   const [view, setView] = useState<View>("To review");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useLocalStorage({
     key: "jobs-sort",
-    defaultValue: { column: "Fit", descending: true },
+    defaultValue: { column: "Profile", descending: true },
     getInitialValueInEffect: false,
   });
   const [adding, modal] = useDisclosure();
 
+  // Jobs whose pay isn't published stay in.
+  const lowPay = (j: Job) =>
+    hideLowPay && minimum !== null && (payMidpoint(j) ?? minimum) < minimum;
   const matching = jobs.filter(
-    (j) => VIEWS[view](j) && `${j.company} ${j.title}`.toLowerCase().includes(search.toLowerCase()),
+    (j) =>
+      VIEWS[view](j) &&
+      !lowPay(j) &&
+      `${j.company} ${j.title}`.toLowerCase().includes(search.toLowerCase()),
   );
   const shown = sorted(matching, sort.column, sort.descending);
 
@@ -142,6 +172,17 @@ export function Jobs() {
           Add job
         </Button>
       </Group>
+      <Checkbox
+        label="Hide pay below my minimum"
+        description={
+          minimum === null
+            ? "Set your minimum pay on the Profile page first"
+            : "Jobs without published pay stay in the list"
+        }
+        checked={hideLowPay && minimum !== null}
+        disabled={minimum === null}
+        onChange={(e) => setHideLowPay(e.currentTarget.checked)}
+      />
       <Table.ScrollContainer minWidth={900}>
         <Table verticalSpacing="sm">
           <Table.Thead>
@@ -177,7 +218,10 @@ export function Jobs() {
             {shown.map((job) => (
               <Table.Tr key={job.id}>
                 <Table.Td>
-                  <Fit score={job.fit_score} />
+                  <Fit score={job.profile_fit} label="Profile fit" />
+                </Table.Td>
+                <Table.Td>
+                  <Fit score={job.pay_fit} label="Pay fit" />
                 </Table.Td>
                 <Table.Td>
                   <Anchor component={Link} to={`/jobs/${job.id}`}>
@@ -189,8 +233,13 @@ export function Jobs() {
                 </Table.Td>
                 <Table.Td maw={240}>
                   <Text size="sm" lineClamp={2}>
-                    {job.compensation}
+                    {formatPay(job)}
                   </Text>
+                  {job.pay_notes && (
+                    <Text size="xs" c="dimmed" lineClamp={1} title={job.pay_notes}>
+                      {job.pay_notes}
+                    </Text>
+                  )}
                 </Table.Td>
                 <Table.Td>
                   <Posting job={job} />

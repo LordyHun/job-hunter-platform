@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Job, JobEvent, Notification, Run, TailoredCv, User, now
+from app.pay import pay_fit
 from app.scout.schedule import POSTING_CHECK, READ, TAILOR
 
 PLAN_LIMIT_PERCENT = 80
@@ -76,8 +77,15 @@ def _read(db: Session, run: Run) -> None:
         notify(db, run.user_id, "run_failed", title, error, run_id=run.id)
     elif job:
         added = "Added and read" if run.jobs_new else "Read"
-        body = f"Fit {job.fit_score}. {job.fit_rationale or ''}".strip()[:BODY_LENGTH]
+        body = f"{_fits(job, run.user)}. {job.profile_fit_rationale or ''}".strip()[:BODY_LENGTH]
         notify(db, run.user_id, "job_read", f"{added}{where}", body, job_id=job.id)
+
+
+def _fits(job: Job, user: User) -> str:
+    """Such as "Profile fit 82, pay fit 70"."""
+    pay = pay_fit(job, user.pay_minimum, user.pay_target)
+    profile = "unknown" if job.profile_fit is None else job.profile_fit
+    return f"Profile fit {profile}, pay fit {'unknown' if pay is None else pay}"
 
 
 def _tailored(db: Session, run: Run) -> None:
@@ -104,14 +112,11 @@ def _new_jobs(db: Session, run: Run) -> None:
             JobEvent.actor == "scout",
             JobEvent.occurred_at >= run.started_at,
         )
-        .order_by(Job.fit_score.desc().nulls_last(), Job.id)
+        .order_by(Job.profile_fit.desc().nulls_last(), Job.id)
     )
     jobs = db.scalars(found).unique().all()
     count = run.jobs_new
-    lines = [
-        f"{job.title} at {job.company}" + (f", fit {job.fit_score}" if job.fit_score else "")
-        for job in jobs[:3]
-    ]
+    lines = [f"{job.title} at {job.company}, {_fits(job, run.user).lower()}" for job in jobs[:3]]
     if count > len(lines):
         lines.append(f"and {count - len(lines)} more")
     notify(

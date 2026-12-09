@@ -41,7 +41,7 @@ which decides which ones fit your prompt.
 | **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
 | **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
 | **Companies** | Companies whose career boards you watch, and companies you never want to see. **Exclude company** on a job's page adds its company to the second list. |
-| **Profile** | Your preferences, which go with every prompt, your timezone, and your detailed profile: skills, past jobs, CV templates and contact details, in [cv-gen](https://github.com/LordyHun/cv-gen)'s format. |
+| **Profile** | Your preferences, which go with every prompt, your minimum and target pay, which never do, your timezone, and your detailed profile: skills, past jobs, CV templates and contact details, in [cv-gen](https://github.com/LordyHun/cv-gen)'s format. |
 
 The Jobs page has four views:
 
@@ -51,6 +51,28 @@ The Jobs page has four views:
 | In progress | Applied, Screening, Interviewing or Offer, even if the posting has since been removed |
 | Closed | Everything else: rejected, ghosted, withdrawn or not proceeding, plus removed postings and excluded companies you never applied to |
 | All | Every job |
+
+Each job has two scores from 0 to 100, shown as badges ("?" when unknown):
+
+- **Profile** is the AI's judgement of how well your experience and skills fit the role. Pay,
+  location and the company don't count towards it.
+- **Pay fit** is worked out by the app, not the AI, from the middle of the job's advertised pay
+  range in euros per year and the minimum and target pay you set on the Profile page: 100 at or
+  above your target, 0 below your minimum, and in between in a straight line. A job that doesn't
+  publish pay has no pay fit, and the AI never estimates one.
+
+The list goes by profile fit, best first, with equal ones by pay fit. **Hide pay below my minimum**
+leaves out jobs whose pay is published and below your minimum, and keeps those without published
+pay.
+
+## Pay
+
+Pay is kept as the advertised range: a minimum and a maximum, the currency and what one figure
+pays for (a year, month, week, day or hour). It is shown in euros per year too, for example
+"52,000–65,000 EUR/year (60,000–75,000 USD/year)", at the European Central Bank's daily reference
+rates. A month counts 12 times, a day rate 220 working days and an hour rate 8 hours of those
+days. Anything else said about pay, such as equity or a bonus, is kept as **pay notes**, and so is
+pay text without figures, such as "Competitive".
 
 ## Where jobs come from
 
@@ -384,7 +406,7 @@ judged by, or your profile alone. The app remembers your last choice.
    whatever the job doesn't have yet.
 2. The AI then reads the posting's text and returns its facts (remote rules, pay, contract, posted
    date and level, each with the posting's own words as a quote), its must-have and nice-to-have
-   requirements, and a fit score with reasons, as the scout does. It gets web search only when no
+   requirements, and a profile fit with reasons, as the scout does. It gets web search only when no
    posting text could be read.
 3. A fact the AI quotes replaces a saved one, but only if the quote is really in the posting's
    text. A fact without a quote only fills in an empty field. Company and title never change: if

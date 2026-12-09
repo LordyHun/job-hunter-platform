@@ -4,7 +4,7 @@ Shared memory for agents working on this repository: where the project stands, t
 it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
 install and data go in the git-ignored `private/MEMORY.md`.
 
-## Current state (2026-12-08)
+## Current state (2026-12-09)
 
 **Built**
 
@@ -29,6 +29,9 @@ install and data go in the git-ignored `private/MEMORY.md`.
   read without AI where its board or page allows, then an AI pulls out its facts with quotes and
   scores it. Embedded Ashby and Greenhouse boards (`?ashby_jid=`, `?gh_jid=`) are found and
   checked through the board's API.
+- Pay as an advertised range with its value in euros per year at the ECB's reference rates, and
+  pay notes (issue 28), and two scores per job: **profile fit** from the AI and **pay fit** from
+  code, against the minimum and target pay on the Profile page (issue 45, 2026-12-09).
 - Docs in `docs/`, and these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
@@ -85,6 +88,35 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-09
+
+- **Pay as a range, and profile fit split from pay fit (issues 28 and 45).** At the owner's
+  request, following the decisions in both issues. Migration `b4d1c9e7a206`: `jobs.compensation`
+  becomes `pay_minimum`, `pay_maximum`, `pay_currency`, `pay_period`, `pay_minimum_eur`,
+  `pay_maximum_eur` and `pay_notes`; `fit_score` and `fit_rationale` are renamed `profile_fit` and
+  `profile_fit_rationale`; `users` gets `pay_minimum` and `pay_target` (gross euros per year). The
+  migration reads the saved pay text with `app/pay.py`'s parser and keeps any text that says more
+  than its figures as pay notes, and its downgrade gives the text back. Non-euro ranges get their
+  euros from the worker at the start of the next run, since the migration doesn't go online. The
+  AI answers (scout and Read with AI) now give pay as figures, currency, period and notes, and a
+  profile fit that leaves out pay, location and the company. Pay fit is never stored: the API
+  works it out from the range's midpoint (100 at the target, 0 below the minimum, linear between,
+  null without published pay). Expectations are never sent to an AI. Day rates count 220 days, a
+  month 12, an hour 8 × 220. Rates: the ECB's daily XML, read at most twice a day in memory; its
+  terms allow reuse with the ECB named as source, which the Profile page does. The Jobs list has
+  Profile and Pay fit badges, a Pay column sorted by midpoint, and **Hide pay below my minimum**
+  (jobs without pay stay); the job page explains the pay fit. Existing fit scores became profile
+  fits as they were, though some may have weighed pay: **Read with AI** re-scores one job, and a
+  bulk re-score isn't built. Verified: ruff, mypy, Biome, `tsc` and 289 backend tests pass (30
+  new, including the migration both ways on saved text), and six checks each undid one piece
+  (midpoint, 220 days, notes kept, later conversion, unknown never replacing known, the quote
+  rule) and saw a test fail. Run outside Docker this time (Docker Hub refused pulls): Python
+  3.15.0b4 and Postgres 16, so CI is the check on the real images. In the browser on a test copy
+  with made-up jobs: expectations saved, pay fits and the euro and original amounts shown, ties
+  ordered by pay fit, the filter hid one job and kept those without pay, sorting by pay, the job
+  page's explanation, and the list on a phone-sized screen. Not tried: a real AI run with the new
+  answer format, or the ECB from the worker (blocked here).
 
 ### 2026-12-08
 

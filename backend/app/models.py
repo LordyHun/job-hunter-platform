@@ -25,6 +25,9 @@ class User(Base):
     timezone: Mapped[str] = mapped_column(default="UTC")
     # Free text about the candidate, added to every scout prompt.
     profile: Mapped[str] = mapped_column(default="")
+    # Gross euros per year, for each job's pay fit. Never sent to an AI.
+    pay_minimum: Mapped[int | None]
+    pay_target: Mapped[int | None]
     last_posting_check_at: Mapped[datetime | None]
 
 
@@ -133,11 +136,19 @@ class Job(Base):
     source: Mapped[str]
     source_url: Mapped[str | None]  # job feeds require a link back to their own page
     remote_rules: Mapped[str | None]
-    compensation: Mapped[str | None]
+    # The advertised pay range, as published, and in euros per year (see app.pay).
+    pay_minimum: Mapped[int | None]
+    pay_maximum: Mapped[int | None]
+    pay_currency: Mapped[str | None]
+    pay_period: Mapped[str | None]  # year, month, week, day or hour
+    pay_minimum_eur: Mapped[int | None]
+    pay_maximum_eur: Mapped[int | None]
+    pay_notes: Mapped[str | None]  # remarks such as equity, and pay that has no figures
     contract_type: Mapped[str | None]
     posted_on: Mapped[date | None]
-    fit_score: Mapped[int | None]
-    fit_rationale: Mapped[str | None]
+    # How well the role fits the candidate's profile: skills, experience and seniority, not pay.
+    profile_fit: Mapped[int | None]
+    profile_fit_rationale: Mapped[str | None]
     posting_status: Mapped[str] = mapped_column(default="open")  # open, unverified, removed
     failed_checks: Mapped[int] = mapped_column(default=0)
     # Set when you mark a posting removed. Checks and scout runs then leave it alone.

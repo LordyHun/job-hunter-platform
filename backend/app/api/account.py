@@ -1,7 +1,8 @@
+from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 
 from app.auth import CurrentUser, Db, password_hash
@@ -9,6 +10,10 @@ from app.models import Schedule, User
 from app.scout.schedule import next_run
 
 router = APIRouter()
+
+
+def _blank_is_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
 
 
 class Login(BaseModel):
@@ -22,11 +27,26 @@ class Account(BaseModel):
     username: str
     timezone: str
     profile: str
+    pay_minimum: int | None
+    pay_target: int | None
 
 
 class AccountUpdate(BaseModel):
     timezone: str
     profile: str
+    # Gross euros per year. A form sends an empty field as "".
+    pay_minimum: Annotated[Annotated[int, Field(ge=0)] | None, BeforeValidator(_blank_is_none)] = (
+        None
+    )
+    pay_target: Annotated[Annotated[int, Field(ge=0)] | None, BeforeValidator(_blank_is_none)] = (
+        None
+    )
+
+    @model_validator(mode="after")
+    def target_not_below_minimum(self) -> AccountUpdate:
+        if self.pay_minimum and self.pay_target and self.pay_target < self.pay_minimum:
+            raise ValueError("The target pay can't be below the minimum")
+        return self
 
     @field_validator("timezone")
     @classmethod
@@ -60,6 +80,7 @@ def get_account(user: CurrentUser) -> Account:
 @router.put("/account")
 def update_account(body: AccountUpdate, user: CurrentUser, db: Db) -> Account:
     user.profile = body.profile
+    user.pay_minimum, user.pay_target = body.pay_minimum, body.pay_target
     if user.timezone != body.timezone:
         user.timezone = body.timezone
         for schedule in db.scalars(select(Schedule).where(Schedule.user_id == user.id)):

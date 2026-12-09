@@ -1,4 +1,15 @@
-import { Button, Loader, Select, Stack, Tabs, Text, Textarea, Title } from "@mantine/core";
+import {
+  Button,
+  Group,
+  Loader,
+  NumberInput,
+  Select,
+  Stack,
+  Tabs,
+  Text,
+  Textarea,
+  Title,
+} from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 
 import { type Account, useApi, useSend } from "../api";
@@ -79,6 +90,35 @@ function Preferences({ account }: { account: Account }) {
           minRows={10}
           maxRows={30}
         />
+        <Group align="flex-start">
+          <NumberInput
+            name="pay_minimum"
+            label="Minimum pay"
+            description="Gross euros per year. Pay below it has a pay fit of 0"
+            defaultValue={account.pay_minimum ?? ""}
+            min={0}
+            step={1000}
+            allowDecimal={false}
+            allowNegative={false}
+            w={260}
+          />
+          <NumberInput
+            name="pay_target"
+            label="Target pay"
+            description="Gross euros per year. Pay at or above it has a pay fit of 100"
+            defaultValue={account.pay_target ?? ""}
+            min={0}
+            step={1000}
+            allowDecimal={false}
+            allowNegative={false}
+            w={260}
+          />
+        </Group>
+        <Text size="sm" c="dimmed">
+          Pay fit is judged by the middle of each job&apos;s advertised range, in euros per year at
+          the European Central Bank&apos;s reference rates. Day rates count 220 days a year. Your
+          expectations are never sent to an AI.
+        </Text>
         <Select
           name="timezone"
           label="Timezone"

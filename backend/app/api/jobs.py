@@ -11,6 +11,7 @@ from app.auth import CurrentUser, Db, get_owned
 from app.jobs import ApplicationStatus, add_event, find_job, mark_posting, new_job, refresh_status
 from app.links import clean_link, link_key
 from app.models import Company, Job, JobEvent, Prompt, Run, User
+from app.pay import pay_fit
 from app.scout.schedule import ACTIVE, READ
 from app.sources import web_link
 
@@ -27,8 +28,15 @@ class JobSummary(BaseModel):
     source: str
     source_url: str | None
     remote_rules: str | None
-    compensation: str | None
-    fit_score: int | None
+    pay_minimum: int | None
+    pay_maximum: int | None
+    pay_currency: str | None
+    pay_period: str | None
+    pay_minimum_eur: int | None
+    pay_maximum_eur: int | None
+    pay_notes: str | None
+    profile_fit: int | None
+    pay_fit: int | None = None  # from the user's expectations, worked out when read
     posting_status: str
     failed_checks: int
     removed_by_user: bool
@@ -51,7 +59,7 @@ class Event(BaseModel):
 class JobDetail(JobSummary):
     contract_type: str | None
     posted_on: date | None
-    fit_rationale: str | None
+    profile_fit_rationale: str | None
     last_checked_at: datetime | None
     details: dict
     notes: str
@@ -128,8 +136,13 @@ def _detail(db: Session, job: Job) -> JobDetail:
     reading = db.scalar(
         select(Run.id).where(Run.job_id == job.id, Run.trigger == READ, Run.status.in_(ACTIVE))
     )
+    user = db.get(User, job.user_id)
     return JobDetail.model_validate(job).model_copy(
-        update={"company_excluded": bool(excluded), "reading": bool(reading)}
+        update={
+            "company_excluded": bool(excluded),
+            "reading": bool(reading),
+            "pay_fit": pay_fit(job, user.pay_minimum, user.pay_target) if user else None,
+        }
     )
 
 
@@ -158,10 +171,15 @@ def list_jobs(user: CurrentUser, db: Db) -> list[JobSummary]:
     rows = db.execute(
         select(Job, excluded)
         .where(Job.user_id == user.id)
-        .order_by(Job.fit_score.desc().nulls_last(), Job.created_at.desc())
+        .order_by(Job.profile_fit.desc().nulls_last(), Job.created_at.desc())
     )
     return [
-        JobSummary.model_validate(job).model_copy(update={"company_excluded": is_excluded})
+        JobSummary.model_validate(job).model_copy(
+            update={
+                "company_excluded": is_excluded,
+                "pay_fit": pay_fit(job, user.pay_minimum, user.pay_target),
+            }
+        )
         for job, is_excluded in rows
     ]
 
