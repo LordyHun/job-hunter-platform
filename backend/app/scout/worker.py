@@ -9,14 +9,14 @@ from datetime import timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import notifications, pay
+from app import companies, notifications, pay
 from app.db import SessionLocal, engine
 from app.models import Run, Schedule, TailoredCv, User, now
 from app.reading import read_job
 from app.scout.prompt_builder import build_prompt
 from app.scout.results import save_results
 from app.scout.runners import claude, codex
-from app.scout.schedule import ACTIVE, POSTING_CHECK, READ, TAILOR, new_run, next_run
+from app.scout.schedule import ACTIVE, POSTING_CHECK, READ, TAILOR, WEBSITE, new_run, next_run
 from app.sources.posting_check import check_postings
 from app.tailoring import tailor
 from app.time_limits import RunTooLong, time_limit
@@ -128,6 +128,8 @@ def execute(db: Session, run: Run) -> None:
             elif run.trigger == READ:
                 run.usage_before = plan_usage(run.provider)
                 read_job(db, run)
+            elif run.trigger == WEBSITE:
+                companies.read_website(db, run)
             else:
                 scout(db, run)
         run.status = "succeeded"

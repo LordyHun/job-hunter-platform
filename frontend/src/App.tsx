@@ -16,6 +16,7 @@ import { Link, Route, Routes, useLocation } from "react-router";
 
 import { type Account, ApiError, useApi, useNotifications, useSend } from "./api";
 import { Companies } from "./pages/Companies";
+import { Company } from "./pages/Company";
 import { Job } from "./pages/Job";
 import { Jobs } from "./pages/Jobs";
 import { Login } from "./pages/Login";
@@ -106,7 +107,11 @@ function Shell({ account }: { account: Account }) {
                 </Badge>
               )
             }
-            active={page.path === "/" ? /^\/(jobs|$)/.test(pathname) : pathname === page.path}
+            active={
+              page.path === "/"
+                ? /^\/(jobs|$)/.test(pathname)
+                : pathname === page.path || pathname.startsWith(`${page.path}/`)
+            }
             onClick={menu.close}
           />
         ))}
@@ -119,6 +124,7 @@ function Shell({ account }: { account: Account }) {
           <Route path="/runs" element={<Runs />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/companies" element={<Companies />} />
+          <Route path="/companies/:key" element={<Company />} />
           <Route path="/profile" element={<Profile account={account} />} />
           <Route path="*" element={<Jobs />} />
         </Routes>

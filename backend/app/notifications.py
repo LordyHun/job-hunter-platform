@@ -8,9 +8,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Job, JobEvent, Notification, Run, TailoredCv, User, now
+from app.models import Company, Job, JobEvent, Notification, Run, TailoredCv, User, now
 from app.pay import pay_fit
-from app.scout.schedule import POSTING_CHECK, READ, TAILOR
+from app.scout.schedule import POSTING_CHECK, READ, TAILOR, WEBSITE
 
 PLAN_LIMIT_PERCENT = 80
 # A follow-up date missed while the worker was down still counts for this long.
@@ -58,6 +58,8 @@ def after_run(db: Session, run: Run) -> None:
         _tailored(db, run)
     elif run.trigger == READ:
         _read(db, run)
+    elif run.trigger == WEBSITE:
+        _website(db, run)
     elif run.status == "failed":
         name = "Posting check" if run.provider == POSTING_CHECK else "Scout run"
         error = (run.error or "No error message")[:BODY_LENGTH]
@@ -66,6 +68,16 @@ def after_run(db: Session, run: Run) -> None:
         _new_jobs(db, run)
     if run.usage_after:
         _plan_limit(db, run, run.usage_after)
+
+
+def _website(db: Session, run: Run) -> None:
+    """Only a failure is worth telling: the company's page shows what was found."""
+    if run.status != "failed":
+        return
+    company = db.get(Company, run.company_id) if run.company_id else None
+    title = f"Reading {company.name if company else 'a company'}'s website failed"
+    error = (run.error or "No error message")[:BODY_LENGTH]
+    notify(db, run.user_id, "run_failed", title, error, run_id=run.id)
 
 
 def _read(db: Session, run: Run) -> None:

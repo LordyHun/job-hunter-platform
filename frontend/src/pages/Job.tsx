@@ -30,6 +30,7 @@ import {
   statusOptions,
 } from "../labels";
 import { ReadWithAi } from "../ReadWithAi";
+import { companyPath } from "./Companies";
 import { Fit, Posting, StatusSelect } from "./Jobs";
 import { TailoredCvs } from "./TailoredCvs";
 
@@ -59,7 +60,9 @@ export function Job() {
         <div>
           <Title order={2}>{job.title}</Title>
           <Group gap="xs">
-            <Text>{job.company}</Text>
+            <Anchor component={Link} to={companyPath(job.company_key)}>
+              {job.company}
+            </Anchor>
             <Text size="sm" c="dimmed">
               Profile
             </Text>
@@ -187,14 +190,14 @@ function PostingSwitch({ job }: { job: JobDetail }) {
   );
 }
 
-// Undone on the Companies page, which lists the excluded companies.
+// Undone on the company's page.
 function ExcludeCompany({ job }: { job: JobDetail }) {
   const send = useSend();
   const [opened, { toggle, close }] = useDisclosure(false);
 
   if (job.company_excluded) {
     return (
-      <Button component={Link} to="/companies" variant="light" color="red">
+      <Button component={Link} to={companyPath(job.company_key)} variant="light" color="red">
         Company excluded
       </Button>
     );
@@ -224,7 +227,7 @@ function ExcludeCompany({ job }: { job: JobDetail }) {
             />
             <Text size="xs" c="dimmed">
               Scout runs won't suggest {job.company} again or read its careers board. Jobs you
-              already have stay. You can undo this on the Companies page.
+              already have stay. You can undo this on the company's page.
             </Text>
             <Button type="submit" color="red" loading={send.isPending}>
               Exclude company

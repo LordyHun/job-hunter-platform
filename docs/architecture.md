@@ -177,6 +177,14 @@ The posting check commits after each job, so its results survive even if the AI 
 Notifications are saved after the run itself. An error while making them is logged and rolled
 back, and never changes the run or stops the worker's loop.
 
+A `website` run, from **Read website** on a company's page, skips the posting check and the AI.
+It reads the home page through the same guarded fetch as posting checks (public addresses only,
+blocked sites refused, 60 seconds, 2 MB), takes the page's `description` (or `og:description`)
+meta tag as the summary only when the company has none, and tries the icons the page names,
+apple-touch-icon first, then `/favicon.ico`. An icon is at most 1 MB and 2048 × 2048 pixels, is
+decoded with Pillow only as PNG, JPEG, GIF, WebP, ICO or BMP (never SVG), and is saved as a
+128-pixel PNG drawn by the app. The fetched file itself is never kept or served.
+
 ### Time limits
 
 | Step | Limit | Then |
@@ -223,6 +231,7 @@ Queueing rules:
 | `run_failed` | When a run fails, including one cut off and failed at the next tick. The body is the first 500 characters of the error | none | `run_id` |
 | `new_jobs` | When a run that succeeded has `jobs_new > 0`. The body lists up to three of them with their profile and pay fits, best profile fit first: jobs with a `found` event by the scout since the run started | none | `run_id`, and `job_id` when there is only one |
 | `plan_limit` | When `usage_after.used_percent` is 80 or more | `plan_limit:<provider>:<reset day>`, or today when the reset time is unknown | `run_id` |
+| `run_failed` (website) | When reading a company's website fails, titled "Reading <company>'s website failed". A website run that succeeds tells nothing: the company's page shows the result | none | `run_id` |
 | `job_read` | When a read run succeeds. The body is the profile fit, the pay fit and the profile fit's reasons. A failed read run is a `run_failed` instead | none | `job_id` |
 | `follow_up` | At every tick, for jobs whose `follow_up_on` is from 7 days ago to today in the user's timezone, except `rejected`, `withdrawn` and `not_proceeding` ones | `follow_up:<job id>:<date>` | `job_id` |
 
@@ -308,6 +317,7 @@ erDiagram
         jsonb usage_after
         int job_id FK "a read run's job"
         text url "a read run's link, before its job exists"
+        int company_id FK "a website run's company"
     }
     companies {
         int id PK
@@ -318,6 +328,18 @@ erDiagram
         text board_slug
         bool excluded
         text excluded_reason
+        text website
+        text summary
+        text headquarters
+        text size
+        text notes
+        float rating "0 to 5, entered by hand"
+        int review_count
+        date rating_checked_on
+        text rating_note
+        bytea logo "deferred, a PNG the app drew"
+        timestamptz website_read_at
+        timestamptz created_at
     }
     jobs {
         int id PK
@@ -433,6 +455,8 @@ erDiagram
 |---|---|
 | `jobs` unique on `(user_id, company_key, title_key)` | One job per company and title for each user |
 | `companies` unique on `(user_id, name_key)` | Saving a company with a known name updates it |
+| Jobs and companies | Joined by `jobs.company_key = companies.name_key`, without a foreign key: a company that only appears on jobs has no row. Renaming a company rewrites its jobs' `company` and `company_key`, and is refused (409) when the new name is another saved company's or a job there has the same title. Deleting a company keeps its jobs unless `?jobs=delete` |
+| `runs.company_id` | `ON DELETE SET NULL` |
 | `runs` partial unique index on `schedule_id` where status is queued or running | One active run per schedule |
 | `job_events.job_id` index | Fast timelines |
 | `user_id` foreign keys | `ON DELETE CASCADE`: deleting a user deletes everything of theirs |
@@ -468,11 +492,11 @@ changes (see [Matching](#matching)).
 | `jobs.source` | `Added by you`, `Old tracker`, a feed name such as `Remotive`, `<company> careers` for a career board, or `claude` / `codex` when the AI found the job itself |
 | `job_events.type` | `found`, `note`, `posting_removed`, `posting_reopened`, `cv_made`, `details_updated`, or any application status |
 | `job_events.actor` | `you`, `scout`, `posting check`, `import`, `AI` |
-| `runs.provider` | `claude`, `codex`, `posting check` |
-| `runs.trigger` | `schedule`, `manual`, `tailor` (picking a CV's items, with `prompt_id` null), `read` (reading one job, with `prompt_id` the criteria or null) |
+| `runs.provider` | `claude`, `codex`, `posting check`, `website` |
+| `runs.trigger` | `schedule`, `manual`, `tailor` (picking a CV's items, with `prompt_id` null), `read` (reading one job, with `prompt_id` the criteria or null), `website` (reading a company's home page, with `url` the address and `company_id` the company) |
 | `runs.status` | `queued`, `running`, `succeeded`, `failed` |
 | `notifications.kind` | `run_failed`, `new_jobs`, `plan_limit`, `follow_up`, `cv_picked`, `job_read` |
-| `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `personio`, `teamtailor`, `workable`, or null for an excluded company without a board |
+| `companies.board_kind` | `ashby`, `greenhouse`, `lever`, `personio`, `teamtailor`, `workable`, or null for a company whose board isn't watched |
 
 "Not found once" and "removed by you" are only labels in the frontend. The first means
 `failed_checks > 0` on a job that isn't removed, the second means `removed_by_user`.
@@ -905,9 +929,13 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `PUT /jobs/{id}/cvs/{cv_id}` | `{selection, style}` | TailoredCv. Clears the PDF |
 | `POST /jobs/{id}/cvs/{cv_id}/pdf`, `GET` the same | | TailoredCv after making the PDF, or the PDF |
 | `DELETE /jobs/{id}/cvs/{cv_id}` | | 204. A queued run of it goes too |
-| `GET /companies` | | Company list |
-| `POST /companies` | `{name, board_url?, excluded, excluded_reason?}` | Company. Adds or updates by name. A watched company needs a supported board link |
-| `DELETE /companies/{id}` | | 204 |
+| `GET /companies` | | CompanySummary list: saved companies and those that only appear on jobs (`saved: false`, `id: null`), with job, open posting and application counts |
+| `POST /companies` | `{name, board_url?, excluded?, excluded_reason?, website?, summary?, headquarters?, size?, notes?, rating?, review_count?, rating_checked_on?, rating_note?}` | CompanyDetail. Adds a company, or updates only the fields given on the one with that name's key |
+| `GET /companies/{key}` | | CompanyDetail, with `stats` and `job_list`. 404 when nothing is saved and no job has that key |
+| `PUT /companies/{key}` | the same fields | CompanyDetail. Sets every field; a new name moves the jobs (see [Constraints and deletes](#constraints-and-deletes)) |
+| `DELETE /companies/{key}?jobs=keep\|delete` | | 204 |
+| `POST /companies/{key}/read-website` | | CompanyDetail, with a queued `website` run unless one is active. 422 without a website |
+| `GET /companies/{key}/logo` | | The logo as `image/png`, with `Content-Security-Policy: default-src 'none'`. 404 without one |
 | `GET /health` | | `"ok"` |
 
 `cron` must have five fields. `provider` is `claude` or `codex`.
@@ -1024,4 +1052,5 @@ Remove the filter once an upgrade of FastAPI includes the fix.
 | `test_importer.py` | The tracker import |
 | `test_notifications.py` | Each kind of notification, telling things once, never failing a run for them, and the API |
 | `test_migrations.py` | The migrations match the models |
+| `test_companies.py` | Adding, listing, editing, renaming and deleting companies, statistics from timelines, reading a website and drawing its logo |
 | `test_cv.py` | Importing and exporting cv-gen files, checks of hidden and deleted items, no contact details in prompts, the profile and tailoring APIs, the whole tailor run |

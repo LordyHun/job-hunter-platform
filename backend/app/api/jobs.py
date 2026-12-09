@@ -23,6 +23,7 @@ class JobSummary(BaseModel):
 
     id: int
     company: str
+    company_key: str  # the company's page is /companies/<company_key>
     title: str
     url: str | None
     source: str

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.15"
 
 [[package]]
@@ -456,6 +456,7 @@ dependencies = [
     { name = "httpx" },
     { name = "itsdangerous" },
     { name = "openpyxl" },
+    { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pwdlib", extra = ["argon2"] },
     { name = "pydantic-settings" },
@@ -483,6 +484,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.29" },
     { name = "itsdangerous", specifier = ">=2.2" },
     { name = "openpyxl", specifier = ">=3.1" },
+    { name = "pillow", specifier = ">=13.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.4" },
     { name = "pydantic-settings", specifier = ">=2.16" },

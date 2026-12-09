@@ -12,6 +12,7 @@ export type Account = {
 export type Job = {
   id: number;
   company: string;
+  company_key: string; // its page is /companies/<company_key>
   title: string;
   url: string | null;
   source: string;
@@ -111,17 +112,67 @@ export type Run = {
   usage_before: PlanUsage | null;
   usage_after: PlanUsage | null;
   job_id: number | null; // a read run's job
+  company_id: number | null; // a website run's company
 };
 
 export type RunDetail = Run & { prompt_text: string | null; raw_output: string | null };
 
+// Saved companies, and companies that so far only appear on jobs (saved false, id null).
 export type Company = {
-  id: number;
+  key: string; // as in /companies/<key>, the name without legal forms or spelling
+  id: number | null;
   name: string;
+  saved: boolean;
   board_kind: string | null;
   board_slug: string | null;
+  board_url: string | null;
   excluded: boolean;
   excluded_reason: string | null;
+  website: string | null;
+  has_logo: boolean;
+  rating: number | null; // out of 5, entered by hand
+  rating_checked_on: string | null;
+  jobs: number;
+  open_postings: number;
+  applications: number;
+};
+
+export type CompanyStats = {
+  jobs: number;
+  open_postings: number;
+  removed_postings: number;
+  days_live_median: number | null;
+  days_live_known: number;
+  open_days_median: number | null;
+  applications: number;
+  replies: number;
+  reply_days_median: number | null;
+  waiting: number;
+  ghosted: number;
+};
+
+export type CompanyJob = {
+  id: number;
+  company: string;
+  title: string;
+  posting_status: Job["posting_status"];
+  application_status: string;
+  profile_fit: number | null;
+  created_at: string;
+};
+
+export type CompanyDetail = Company & {
+  summary: string | null;
+  headquarters: string | null;
+  size: string | null;
+  notes: string;
+  review_count: number | null;
+  rating_note: string | null;
+  website_read_at: string | null;
+  reading_website: boolean;
+  created_at: string | null;
+  stats: CompanyStats;
+  job_list: CompanyJob[];
 };
 
 export type AppNotification = {

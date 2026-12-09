@@ -40,7 +40,8 @@ which decides which ones fit your prompt.
 | **Schedules** | When each prompt runs, and on which AI subscription. |
 | **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
 | **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
-| **Companies** | Companies whose career boards you watch, and companies you never want to see. **Exclude company** on a job's page adds its company to the second list. |
+| **Companies** | Every company you saved or have a job from, with its logo, rating and counts of jobs, open postings and applications. Filter by watched, excluded or applied to. **Add** saves any company, with or without a careers link to watch. |
+| **Company** (click a company) | What you keep about it, its rating, statistics from its jobs, and its jobs. **Edit**, **Read website** and **Delete** are here. A job's page links to its company. |
 | **Profile** | Your preferences, which go with every prompt, your minimum and target pay, which never do, your timezone, and your detailed profile: skills, past jobs, CV templates and contact details, in [cv-gen](https://github.com/LordyHun/cv-gen)'s format. |
 
 The Jobs page has four views:
@@ -68,6 +69,34 @@ same job. Use **Read with AI** with another AI to add one. The badge shows the l
 The list goes by profile fit, best first, with equal ones by pay fit. **Hide pay below my minimum**
 leaves out jobs whose pay is published and below your minimum, and keeps those without published
 pay.
+
+## Companies
+
+A company is in the list once you save it or have a job from it. Jobs belong to a company by its
+name, read the way [duplicates](#how-duplicates-are-spotted) are, so "Acme Ltd" and "ACME" are
+one company. The scout never writes anything on a company.
+
+- **Edit** changes every field: name, website, careers board to watch, what they do,
+  headquarters, size, a rating, notes, and whether it is excluded. A new name moves the company's
+  jobs to it. It is refused when another company already has that name, or when both names have a
+  job with the same title, so two companies are never merged by accident.
+- **Read website** opens the home page once, without AI, and keeps its icon as the logo and its
+  own description as the summary, only when you haven't written one. Like posting checks, it never
+  opens private addresses or blocked sites. The icon is redrawn by the app as a small PNG, and the
+  file as fetched is never kept or shown.
+- **Rating** is typed in by hand. Review sites such as Glassdoor don't allow automated access, so
+  **Look it up** only opens a web search for the company's name and "Glassdoor" in a new tab.
+- **Delete** asks what happens to the company's jobs: keep them, which only forgets what you saved
+  about the company, or delete them with their timelines, notes and CVs.
+
+The statistics come from the company's jobs and their timelines:
+
+| Figure | How |
+|---|---|
+| Live for | For postings taken down, the median number of days from the posting date (or when it was found) to when posting checks saw it gone, which can be a day or two after it really went |
+| Open ones up for | The median age of the postings still open |
+| Replied, reply time | Of the jobs with an Applied event, how many later have Screening, Interviewing, Offer or Rejected, and the median time from applying to the first of those |
+| Waiting, ghosted | Applications whose status is still Applied, or is Ghosted |
 
 ## Pay
 

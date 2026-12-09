@@ -57,7 +57,9 @@ export function Runs() {
                       ? "Tailor CV"
                       : run.trigger === "read"
                         ? "Read job"
-                        : (prompts.find((p) => p.id === run.prompt_id)?.name ?? "Deleted")}
+                        : run.trigger === "website"
+                          ? "Read website"
+                          : (prompts.find((p) => p.id === run.prompt_id)?.name ?? "Deleted")}
                 </Table.Td>
                 <Table.Td>{PROVIDERS[run.provider as keyof typeof PROVIDERS]}</Table.Td>
                 <Table.Td>
