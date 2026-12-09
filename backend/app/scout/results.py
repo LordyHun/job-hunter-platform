@@ -9,9 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.identity import company_key
-from app.jobs import add_event, find_job, new_job, record_check
+from app.jobs import add_event, find_job, new_job, record_check, record_score
 from app.links import link_key
 from app.models import Company, Job, Run, now
+from app.pay import PayAnswer, save_answer, set_pay_text
 from app.sources import Posting, posting_check, web_link
 
 # OpenAI's strict mode needs every field to be required, so there are no defaults here:
@@ -27,7 +28,7 @@ class FoundJob(BaseModel):
     url: str = Field(description="The employer's own page for this posting")
     listed_posting: int | None = Field(description="Its number in new_postings, else null")
     remote_rules: str | None = Field(description="Where the employee may work from")
-    compensation: str | None = Field(description="Published pay for this role. Null if unknown")
+    pay: PayAnswer
     contract_type: str | None
     posted_on: str | None = Field(description="YYYY-MM-DD")
     evidence: str = Field(description="What you verified, and on which pages")
@@ -38,8 +39,11 @@ class FoundJob(BaseModel):
     seniority_fit: Literal["below", "matches", "above"] = Field(
         description="The role's level against the candidate's"
     )
-    fit_rationale: str
-    fit_score: int = Field(description="0 to 100")
+    profile_fit_rationale: str
+    profile_fit: int = Field(
+        description="0 to 100: how well the candidate's experience and skills fit the role. "
+        "Not pay, location or the company"
+    )
 
 
 class Recheck(BaseModel):
@@ -143,25 +147,25 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
     # Never replace a known fact with "unknown".
     facts = {
         "remote_rules": found.remote_rules,
-        "compensation": found.compensation,
         "contract_type": found.contract_type,
         "posted_on": _date(found.posted_on),
     }
     for field, value in facts.items():
         if value:
             setattr(job, field, value)
+    save_answer(job, found.pay)
+    if found.pay.is_empty() and job.pay_minimum is None and listed and listed.salary:
+        set_pay_text(job, listed.salary)  # the feed's or board's own figures
     if listed and listed.description:
         job.posting_text = listed.description[:POSTING_TEXT_LENGTH]
-    job.fit_score = min(max(found.fit_score, 0), 100)
-    job.fit_rationale = found.fit_rationale
-    job.details = {
-        **job.details,
-        "Evidence": found.evidence,
+    judged = {
         "Matched skills": ", ".join(found.matched_skills) or "None named",
         "Missing": ", ".join(found.missing_requirements) or "Nothing named",
         "Seniority": {"below": "Below yours", "matches": "Matches yours", "above": "Above yours"}[
             found.seniority_fit
         ],
     }
+    job.details = {**job.details, "Evidence": found.evidence, **judged}
+    record_score(job, found.profile_fit, found.profile_fit_rationale, "scout", run, judged)
     db.flush()  # so a duplicate later in the same answer finds this job
     return None

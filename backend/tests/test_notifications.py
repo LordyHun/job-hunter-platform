@@ -27,15 +27,15 @@ def found(company: str, fit: int) -> dict:
         "url": f"https://{company.lower()}.test/jobs/12345",
         "listed_posting": None,
         "remote_rules": None,
-        "compensation": None,
+        "pay": {"low": None, "high": None, "currency": None, "period": None, "notes": None},
         "contract_type": None,
         "posted_on": None,
         "evidence": "Read the posting",
         "matched_skills": ["Python"],
         "missing_requirements": [],
         "seniority_fit": "matches",
-        "fit_rationale": "Python",
-        "fit_score": fit,
+        "profile_fit_rationale": "Python",
+        "profile_fit": fit,
     }
 
 
@@ -77,9 +77,9 @@ def test_new_jobs_are_told_best_fit_first(db, scout):
     [notification] = all_notifications(db)
     assert (notification.kind, notification.title) == ("new_jobs", "4 new jobs found")
     assert notification.body.splitlines() == [
-        "Engineer at Globex, fit 95",
-        "Engineer at Initech, fit 80",
-        "Engineer at Acme, fit 70",
+        "Engineer at Globex, profile fit 95, pay fit unknown",
+        "Engineer at Initech, profile fit 80, pay fit unknown",
+        "Engineer at Acme, profile fit 70, pay fit unknown",
         "and 1 more",
     ]
     assert notification.job_id is None

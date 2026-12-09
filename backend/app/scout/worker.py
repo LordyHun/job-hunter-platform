@@ -9,7 +9,7 @@ from datetime import timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import notifications
+from app import notifications, pay
 from app.db import SessionLocal, engine
 from app.models import Run, Schedule, TailoredCv, User, now
 from app.reading import read_job
@@ -104,9 +104,22 @@ def pick_cv(db: Session, run: Run) -> None:
     tailor(db, run, cv)
 
 
+def convert_pay(db: Session, user_id: int) -> None:
+    """Values in euros for pay whose currency's rate wasn't known when it was saved. Never worth
+    failing a run for."""
+    try:
+        if converted := pay.convert_missing(db, user_id):
+            log.info("Converted the pay of %s jobs to euros", converted)
+        db.commit()
+    except Exception:
+        log.exception("Could not convert pay to euros")
+        db.rollback()
+
+
 def execute(db: Session, run: Run) -> None:
     run.status, run.started_at = "running", now()
     db.commit()
+    convert_pay(db, run.user_id)
     log.info("Run %s started with %s", run.id, run.provider)
     try:
         with time_limit(RUN_SECONDS, RunTooLong(f"Stopped after {RUN_SECONDS // 60} minutes")):

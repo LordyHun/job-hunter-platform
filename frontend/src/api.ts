@@ -1,7 +1,13 @@
 import { notifications } from "@mantine/notifications";
 import { MutationCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 
-export type Account = { username: string; timezone: string; profile: string };
+export type Account = {
+  username: string;
+  timezone: string;
+  profile: string;
+  pay_minimum: number | null; // gross euros per year
+  pay_target: number | null;
+};
 
 export type Job = {
   id: number;
@@ -11,8 +17,16 @@ export type Job = {
   source: string;
   source_url: string | null;
   remote_rules: string | null;
-  compensation: string | null;
-  fit_score: number | null;
+  // The advertised range as published, and in euros per year.
+  pay_minimum: number | null;
+  pay_maximum: number | null;
+  pay_currency: string | null;
+  pay_period: "year" | "month" | "week" | "day" | "hour" | null;
+  pay_minimum_eur: number | null;
+  pay_maximum_eur: number | null;
+  pay_notes: string | null;
+  profile_fit: number | null;
+  pay_fit: number | null; // from your pay expectations
   posting_status: "open" | "unverified" | "removed";
   failed_checks: number;
   removed_by_user: boolean;
@@ -30,14 +44,29 @@ export type JobEvent = {
   note: string | null;
 };
 
+// One profile fit given to a job, by an AI or the old tracker.
+export type Score = {
+  id: number;
+  scored_at: string;
+  profile_fit: number;
+  rationale: string | null;
+  source: "scout" | "read" | "import" | "earlier";
+  provider: "claude" | "codex" | null;
+  model: string | null; // null is the provider's default
+  prompt_name: string | null;
+  run_id: number | null;
+  details: Record<string, string>;
+};
+
 export type JobDetail = Job & {
   contract_type: string | null;
   posted_on: string | null;
-  fit_rationale: string | null;
+  profile_fit_rationale: string | null;
   last_checked_at: string | null;
   details: Record<string, string>;
   notes: string;
   events: JobEvent[];
+  scores: Score[]; // oldest first
   reading: boolean; // a read run for it is queued or running
 };
 

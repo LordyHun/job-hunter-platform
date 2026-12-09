@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.identity import company_key, title_key
 from app.links import link_key
-from app.models import Job, JobEvent, now
+from app.models import Job, JobEvent, JobScore, Run, now
 
 ApplicationStatus = Literal[
     "new", "interested", "applied", "screening", "interviewing", "offer",
@@ -48,6 +48,34 @@ def add_event(
     job.events.append(event)
     refresh_status(job)
     return event
+
+
+def record_score(
+    job: Job,
+    score: int,
+    rationale: str | None,
+    source: str,
+    run: Run | None = None,
+    details: dict | None = None,
+    scored_at: datetime | None = None,
+) -> JobScore:
+    """Makes this the job's profile fit, and keeps it in the job's score history with the AI and
+    criteria that gave it."""
+    score = min(max(score, 0), 100)
+    job.profile_fit, job.profile_fit_rationale = score, rationale
+    entry = JobScore(
+        scored_at=scored_at or now(),
+        profile_fit=score,
+        rationale=rationale,
+        source=source,
+        provider=run.provider if run else None,
+        model=run.model if run else None,
+        prompt_name=run.prompt.name if run and run.prompt else None,
+        run_id=run.id if run else None,
+        details=details or {},
+    )
+    job.scores.append(entry)
+    return entry
 
 
 def refresh_status(job: Job) -> None:

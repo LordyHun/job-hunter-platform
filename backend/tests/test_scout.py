@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from app import reading, tailoring
 from app.jobs import add_event, new_job
 from app.models import Company, Job, Run, now
+from app.pay import set_pay_text
 from app.scout import prompt_builder, worker
 from app.scout.results import SCHEMA
 from app.scout.runners import codex
@@ -23,15 +24,15 @@ def found(**changes) -> dict:
         "url": "https://acme.test/jobs/12345",
         "listed_posting": None,
         "remote_rules": "EU",
-        "compensation": None,
+        "pay": {"low": None, "high": None, "currency": None, "period": None, "notes": None},
         "contract_type": None,
         "posted_on": "2026-05-01",
         "evidence": "Read the posting",
         "matched_skills": ["Python"],
         "missing_requirements": [],
         "seniority_fit": "matches",
-        "fit_rationale": "Python",
-        "fit_score": 90,
+        "profile_fit_rationale": "Python",
+        "profile_fit": 90,
     } | changes
 
 
@@ -77,14 +78,15 @@ def test_saves_jobs_once_and_skips_bad_ones(db, user, scout):
 
 def test_never_changes_your_fields(db, user, scout):
     job = new_job(user.id, "Acme", "Engineer", None, source="test", details={})
-    job.notes, job.compensation = "Call Alex", "€120k"
+    job.notes = "Call Alex"
+    set_pay_text(job, "€120k")
     add_event(job, "applied", "you")
     db.add(job)
     db.commit()
     scout(found())
     db.refresh(job)
     assert (job.notes, job.application_status) == ("Call Alex", "applied")
-    assert (job.compensation, job.fit_score) == ("€120k", 90)
+    assert (job.pay_minimum, job.pay_currency, job.profile_fit) == (120_000, "EUR", 90)
 
 
 def test_counts_jobs_it_confirms_as_removed(db, user, scout):

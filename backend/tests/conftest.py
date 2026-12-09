@@ -67,3 +67,15 @@ def log_in(name: str) -> TestClient:
 @pytest.fixture
 def client(user) -> TestClient:
     return log_in(user.username)
+
+
+# Made-up rates, so that tests never reach the ECB: units of each currency for one euro.
+RATES = {"USD": 1.25, "GBP": 0.8, "CHF": 1.0}
+
+
+@pytest.fixture(autouse=True)
+def exchange_rates(monkeypatch):
+    from app import pay
+
+    monkeypatch.setattr(pay, "_rates", pay._Rates({}))
+    monkeypatch.setattr(pay, "fetch_rates", lambda: dict(RATES))

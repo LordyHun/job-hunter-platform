@@ -89,6 +89,7 @@ backend/
     cv_render.py         a CV as PDF, through cv-gen
     tailoring.py         asking the AI to pick a CV's items for one job
     reading.py           reading one job's posting and scoring it, for Add job and Read with AI
+    pay.py               pay as a range: reading pay text, euros per year, pay fit
     cli.py               create-user, import and import-cv commands
     api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies,
                          notifications, the detailed profile and tailored CVs
@@ -169,6 +170,9 @@ flowchart TD
     after --> notify["Notifications for the run"]
 ```
 
+Before any of this, pay saved in a currency whose exchange rate wasn't known yet gets its value in
+euros (`pay.convert_missing`). An error there is logged and never fails the run.
+
 The posting check commits after each job, so its results survive even if the AI step fails later.
 Notifications are saved after the run itself. An error while making them is logged and rolled
 back, and never changes the run or stops the worker's loop.
@@ -217,9 +221,9 @@ Queueing rules:
 | `kind` | Made | `dedupe_key` | Links to |
 |---|---|---|---|
 | `run_failed` | When a run fails, including one cut off and failed at the next tick. The body is the first 500 characters of the error | none | `run_id` |
-| `new_jobs` | When a run that succeeded has `jobs_new > 0`. The body lists up to three of them, best fit first: jobs with a `found` event by the scout since the run started | none | `run_id`, and `job_id` when there is only one |
+| `new_jobs` | When a run that succeeded has `jobs_new > 0`. The body lists up to three of them with their profile and pay fits, best profile fit first: jobs with a `found` event by the scout since the run started | none | `run_id`, and `job_id` when there is only one |
 | `plan_limit` | When `usage_after.used_percent` is 80 or more | `plan_limit:<provider>:<reset day>`, or today when the reset time is unknown | `run_id` |
-| `job_read` | When a read run succeeds. The body is the fit and its reasons. A failed read run is a `run_failed` instead | none | `job_id` |
+| `job_read` | When a read run succeeds. The body is the profile fit, the pay fit and the profile fit's reasons. A failed read run is a `run_failed` instead | none | `job_id` |
 | `follow_up` | At every tick, for jobs whose `follow_up_on` is from 7 days ago to today in the user's timezone, except `rejected`, `withdrawn` and `not_proceeding` ones | `follow_up:<job id>:<date>` | `job_id` |
 
 A notification with a `dedupe_key` is made only if the user has none with that key, so read ones
@@ -243,6 +247,7 @@ erDiagram
     prompts |o--o{ runs : "used by"
     schedules |o--o{ runs : "started"
     jobs ||--o{ job_events : "timeline"
+    jobs ||--o{ job_scores : "profile fits"
     users ||--o{ notifications : owns
     runs |o--o{ notifications : "about"
     jobs |o--o{ notifications : "about"
@@ -258,6 +263,8 @@ erDiagram
         text password_hash
         text timezone "IANA name"
         text profile "added to every prompt"
+        int pay_minimum "gross euros per year"
+        int pay_target
         timestamptz last_posting_check_at
     }
     prompts {
@@ -324,11 +331,17 @@ erDiagram
         text source
         text source_url
         text remote_rules
-        text compensation
+        int pay_minimum "as advertised"
+        int pay_maximum
+        text pay_currency "ISO 4217"
+        text pay_period "year, month, week, day or hour"
+        int pay_minimum_eur "euros per year"
+        int pay_maximum_eur
+        text pay_notes
         text contract_type
         date posted_on
-        int fit_score "0 to 100"
-        text fit_rationale
+        int profile_fit "0 to 100"
+        text profile_fit_rationale
         text posting_status
         int failed_checks
         bool removed_by_user
@@ -348,6 +361,19 @@ erDiagram
         text actor
         timestamptz occurred_at
         text note
+    }
+    job_scores {
+        int id PK
+        int job_id FK
+        timestamptz scored_at
+        int profile_fit "0 to 100"
+        text rationale
+        text source "scout, read, import or earlier"
+        text provider "claude, codex or null"
+        text model "null for the default"
+        text prompt_name
+        int run_id FK
+        jsonb details
     }
     notifications {
         int id PK
@@ -423,7 +449,7 @@ erDiagram
 
 | Columns | Written by |
 |---|---|
-| `company`, `title`, `url`, `source`, `source_url`, `remote_rules`, `compensation`, `contract_type`, `posted_on`, `fit_score`, `fit_rationale`, `details` | the scout, Add job and the import. Read runs write all but `company`, `title`, `url` and the sources of a saved job |
+| `company`, `title`, `url`, `source`, `source_url`, `remote_rules`, the `pay_*` columns, `contract_type`, `posted_on`, `profile_fit`, `profile_fit_rationale`, `details` | the scout, Add job and the import. Read runs write all but `company`, `title`, `url` and the sources of a saved job |
 | `board_url` | posting checks and read runs |
 | `posting_status`, `failed_checks`, `last_checked_at` | posting checks, the scout, the import and the posting buttons |
 | `removed_by_user` | the posting buttons only |
@@ -561,15 +587,15 @@ ordered so the model writes its evidence before its score.
       "url": "https://boards.greenhouse.io/acme/jobs/1234567",
       "listed_posting": 3,
       "remote_rules": "Remote within the EU",
-      "compensation": null,
+      "pay": { "low": 70000, "high": 85000, "currency": "EUR", "period": "year", "notes": "Plus equity" },
       "contract_type": "Permanent",
       "posted_on": "2026-12-02",
       "evidence": "Opened the Greenhouse posting. It is open and lists EU countries.",
       "matched_skills": ["Python", "PostgreSQL"],
       "missing_requirements": ["Go"],
       "seniority_fit": "matches",
-      "fit_rationale": "The stack matches the profile.",
-      "fit_score": 82
+      "profile_fit_rationale": "The stack matches the profile.",
+      "profile_fit": 82
     }
   ],
   "rechecks": [
@@ -583,7 +609,8 @@ ordered so the model writes its evidence before its score.
 | `jobs[].url` | Must be http or https. Checked once more without AI, and skipped if gone |
 | `jobs[].listed_posting` | The posting's `number` in `new_postings`. Gives the job that feed's name and link as its source |
 | `jobs[].posted_on` | `YYYY-MM-DD`. Anything else is ignored |
-| `jobs[].fit_score` | Clamped to 0 to 100 |
+| `jobs[].pay` | Figures, an ISO 4217 currency and a period make the advertised range, saved with its value in euros per year. Anything less, such as figures without a currency, goes into `pay_notes` with the notes. Known pay is never replaced with none. When the AI gives no pay, a `new_postings` pay text is read instead |
+| `jobs[].profile_fit` | Clamped to 0 to 100. Only skills, experience and seniority: pay, location and the company don't count |
 | `jobs[].evidence` | Saved as `details.Evidence` |
 | `jobs[].matched_skills`, `missing_requirements`, `seniority_fit` | Saved as `details["Matched skills"]`, `details.Missing` and `details.Seniority` |
 | `rechecks[].status` | `open`, `removed` or `unclear`. Only for job IDs that were in `jobs_to_recheck`, and each one counts once |
@@ -642,14 +669,51 @@ The prompt has the chosen prompt's body, if any, the candidate sections as in a 
 one `<posting>` data section escaped like the scout's, with at most 15,000 characters of the
 posting's text. With text the AI gets no tools; without it, web search and the blocked-site rules.
 The answer follows `reading.SCHEMA`: `company`, `title`, the facts `remote_rules`,
-`compensation`, `contract_type`, `posted_on` and `level` as `{value, quote}`, `must_have`,
-`nice_to_have`, and the scout's `evidence`, `matched_skills`, `missing_requirements`,
-`seniority_fit`, `fit_rationale` and `fit_score`.
+`contract_type`, `posted_on` and `level` as `{value, quote}`, `pay` as the scout's with a `quote`,
+`must_have`, `nice_to_have`, and the scout's `evidence`, `matched_skills`, `missing_requirements`,
+`seniority_fit`, `profile_fit_rationale` and `profile_fit`. Pay's figures and its notes are each a
+fact.
 
 A fact replaces a saved value only when its quote, compared without case, spacing or curly quotes,
 is in the posting's text. `level`, `must_have` and `nice_to_have` go into `details` as `Level`,
 `Must have` and `Nice to have`. Changes are listed in one `details_updated` event by `AI`. A
 company or title that differs from the saved one is a warning in the run's `error`.
+
+### Profile fit history
+
+Every profile fit is kept in `job_scores`, through `jobs.record_score`, which also sets
+`jobs.profile_fit` and `profile_fit_rationale` to the latest. A scout run adds one for each job it
+returns (source `scout`), a read run one for its job (`read`), and the tracker import one for a
+row with a fit score (`import`). Each records the run's provider, its model (null for the CLI's
+default, whose actual name isn't recorded yet), the prompt's name at the time, the run and the
+`Matched skills`, `Missing` and `Seniority` it gave. Migration `c6e2f8a1d935` made each job's
+existing score its first entry: from the job's latest successful read run when it has one, else
+`import` for the old tracker's jobs and `earlier`, with no AI, for the rest. Job pages list them
+newest first under **Profile fit history**. Pay fit has no history, since code works it out.
+
+### Pay
+
+`app/pay.py`. A job's pay is the advertised range as published (`pay_minimum`, `pay_maximum`,
+`pay_currency`, `pay_period`), the same range in euros per year (`pay_minimum_eur`,
+`pay_maximum_eur`), and `pay_notes` for remarks such as equity, or pay text without figures. A
+single figure is both the minimum and the maximum.
+
+- **From text** (feeds, boards, a posting's job data, the tracker import): `parse_pay` needs a
+  currency (an ISO code or a symbol such as € or $) next to a figure. It reads `60,000`,
+  `60.000`, `60 000`, `60k` and ranges joined by a dash, "to" or "and", in either order of
+  currency and figures. With several ranges separated by `;`, one per place, the one in euros
+  wins. Without a period word, figures from 20,000 are yearly, from 2,000 monthly, from 200 daily,
+  and smaller ones hourly. Text that says more than its figures is also kept as pay notes.
+- **Euros per year:** a month counts 12, a week 44, a day 220 and an hour 8 × 220. Rates are the
+  European Central Bank's daily reference rates
+  (`https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml`), read at most twice a day
+  and kept in memory. While the ECB can't be reached the last rates read are used, and before
+  any have been read the euro columns stay empty until the worker's next run fills them.
+- **Pay fit** is worked out when jobs are read through the API, never stored: from the midpoint
+  of the range in euros and the user's `pay_minimum` and `pay_target`, 100 at or above the
+  target, 0 below the minimum, and a straight line between. With only one of them set it is 100
+  or 0, and without published pay or expectations it is null. Expectations are never put in a
+  prompt.
 
 ### Postings from feeds and boards
 
@@ -806,9 +870,9 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 |---|---|---|
 | `POST /login` | `{username, password}` | Account, and sets the session. 401 if wrong |
 | `POST /logout` | | 204 |
-| `GET /account` | | `{username, timezone, profile}` |
-| `PUT /account` | `{timezone, profile}` | Account. A new timezone moves every schedule's `next_run_at` |
-| `GET /jobs` | | JobSummary list, best fit first, then newest |
+| `GET /account` | | `{username, timezone, profile, pay_minimum, pay_target}` |
+| `PUT /account` | `{timezone, profile, pay_minimum?, pay_target?}` | Account. Pay expectations are gross euros per year, `""` or null for none, and the target can't be below the minimum. A new timezone moves every schedule's `next_run_at` |
+| `GET /jobs` | | JobSummary list, best profile fit first, then newest |
 | `POST /jobs` | `{company, title, url?, read?: {provider, model?, prompt_id?}}` | 201 JobDetail. 409 if already tracked. With `read` and a link, also queues a read run |
 | `POST /jobs/from-link` | `{url, provider, model?, prompt_id?}` | 201 RunSummary of a queued read run, with `job_id` set when the link is already saved. 409 if that job or link is already being read |
 | `POST /jobs/{id}/read` | `{provider, model?, prompt_id?}` | 201 RunSummary. 422 without a link or posting text, 409 if already being read |
@@ -859,8 +923,15 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
   "source": "Acme careers",
   "source_url": null,
   "remote_rules": "Remote within the EU",
-  "compensation": "EUR 70,000 - 85,000",
-  "fit_score": 82,
+  "pay_minimum": 80000,
+  "pay_maximum": 100000,
+  "pay_currency": "USD",
+  "pay_period": "year",
+  "pay_minimum_eur": 64000,
+  "pay_maximum_eur": 80000,
+  "pay_notes": null,
+  "profile_fit": 82,
+  "pay_fit": 48,
   "posting_status": "open",
   "failed_checks": 0,
   "removed_by_user": false,
@@ -871,10 +942,13 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 
   "contract_type": "Permanent",
   "posted_on": "2026-12-02",
-  "fit_rationale": "The stack matches the profile.",
+  "profile_fit_rationale": "The stack matches the profile.",
   "last_checked_at": "2026-12-05T08:17:02Z",
   "details": { "Evidence": "Opened the Greenhouse posting." },
   "notes": "Referral from a former colleague",
+  "scores": [
+    { "id": 3, "scored_at": "2026-12-04T10:02:11Z", "profile_fit": 82, "rationale": "The stack matches the profile.", "source": "read", "provider": "codex", "model": null, "prompt_name": "Backend roles", "run_id": 57, "details": { "Seniority": "Matches yours" } }
+  ],
   "events": [
     { "id": 7, "type": "found", "actor": "scout", "occurred_at": "2026-12-03T08:17:40Z", "note": null },
     { "id": 9, "type": "applied", "actor": "you", "occurred_at": "2026-12-04T10:00:00Z", "note": "Via their form" }
