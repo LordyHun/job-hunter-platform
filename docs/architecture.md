@@ -258,6 +258,7 @@ erDiagram
     prompts |o--o{ runs : "used by"
     schedules |o--o{ runs : "started"
     jobs ||--o{ job_events : "timeline"
+    runs |o--o{ job_events : "made"
     jobs ||--o{ job_scores : "profile fits"
     users ||--o{ notifications : owns
     runs |o--o{ notifications : "about"
@@ -377,6 +378,7 @@ erDiagram
         text posting_text "the feed's text, for tailoring"
         text board_url "the posting on the board an embedded page shows"
         timestamptz created_at
+        timestamptz updated_at "any change but last_checked_at"
     }
     job_events {
         int id PK
@@ -385,6 +387,7 @@ erDiagram
         text actor
         timestamptz occurred_at
         text note
+        int run_id FK "the run that made it, if any"
     }
     job_scores {
         int id PK
@@ -465,6 +468,7 @@ erDiagram
 | `schedules.prompt_id` | `ON DELETE CASCADE`: deleting a prompt deletes its schedules |
 | `runs.schedule_id`, `runs.prompt_id` | `ON DELETE SET NULL`: run history is kept |
 | `job_events.job_id` | `ON DELETE CASCADE` |
+| `job_events.run_id` | Indexed, `ON DELETE SET NULL`. Set for entries made by scout, posting check and read runs |
 | `notifications` unique on `(user_id, dedupe_key)` | A follow-up date or plan limit period is told once. Rows without a key don't collide |
 | `notifications.run_id`, `notifications.job_id` | `ON DELETE SET NULL`: notifications are kept |
 | `cv_profiles` unique on `user_id`, `cv_jobs` on `(user_id, slug)`, `cv_roles` on `(user_id, name)` | One profile per user, and IDs as cv-gen needs them |
@@ -481,6 +485,7 @@ erDiagram
 | `removed_by_user` | the posting buttons only |
 | `application_status` | never directly: it is recalculated from the timeline whenever an event is added or deleted |
 | `follow_up_on`, `notes` | you, or the import for a job it creates |
+| `updated_at` | a `before_flush` listener in `models.py`, whenever any other column but `last_checked_at` changes value, or a timeline entry or profile fit is added or deleted. Renaming a company sets it in its bulk update |
 
 The `*_key` columns are derived from `company`, `title` and `url` when a job is created or its link
 changes (see [Matching](#matching)).
@@ -917,7 +922,7 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `POST /schedules/{id}/run` | | 201 RunSummary. 409 if already active |
 | `GET /runs` | | The latest 100 RunSummary |
 | `POST /runs` | `{prompt_id, provider, model?}` | 201 RunSummary, a run without a schedule. 409 if the prompt is active |
-| `GET /runs/{id}` | | RunDetail, with `prompt_text` and `raw_output` |
+| `GET /runs/{id}` | | RunDetail, with `prompt_text`, `raw_output` and `changes`: the jobs whose timeline the run added to, each `{job_id, company, title, type, note}` |
 | `POST /posting-checks` | | 201 RunSummary. 409 if any run is active |
 | `GET /notifications` | | `{unread, items}`: how many of all are unread, and the latest 100, newest first |
 | `POST /notifications/{id}/read` | | Notification, with `read_at` set. Reading it again keeps the first time |
@@ -971,6 +976,7 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
   "application_status": "applied",
   "follow_up_on": "2026-12-15",
   "created_at": "2026-12-03T08:17:40Z",
+  "updated_at": "2026-12-04T10:02:11Z",
   "company_excluded": false,
 
   "contract_type": "Permanent",
@@ -983,8 +989,8 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
     { "id": 3, "scored_at": "2026-12-04T10:02:11Z", "profile_fit": 82, "rationale": "The stack matches the profile.", "source": "read", "provider": "codex", "model": null, "prompt_name": "Backend roles", "run_id": 57, "details": { "Seniority": "Matches yours" } }
   ],
   "events": [
-    { "id": 7, "type": "found", "actor": "scout", "occurred_at": "2026-12-03T08:17:40Z", "note": null },
-    { "id": 9, "type": "applied", "actor": "you", "occurred_at": "2026-12-04T10:00:00Z", "note": "Via their form" }
+    { "id": 7, "type": "found", "actor": "scout", "occurred_at": "2026-12-03T08:17:40Z", "note": null, "run_id": 51 },
+    { "id": 9, "type": "applied", "actor": "you", "occurred_at": "2026-12-04T10:00:00Z", "note": "Via their form", "run_id": null }
   ],
   "reading": false
 }

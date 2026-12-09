@@ -87,7 +87,7 @@ def ask_ai(db: Session, run: Run) -> None:
 
 def scout(db: Session, run: Run) -> None:
     # First, so that the AI only has to recheck the pages this can't read.
-    outcomes = check_postings(db, run.user)
+    outcomes = check_postings(db, run.user, run)
     run.jobs_removed = outcomes["removed"]
     if run.provider == POSTING_CHECK:
         run.jobs_updated = outcomes["still open"]

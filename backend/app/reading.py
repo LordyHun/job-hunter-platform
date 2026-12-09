@@ -167,7 +167,7 @@ def _add_job(db: Session, run: Run, url: str | None, company: str, title: str) -
         run.jobs_updated = 1
     else:
         job = new_job(run.user_id, company, title, url, source="Added by you", details={})
-        add_event(job, "found", "you")
+        add_event(job, "found", "you", run=run)
         db.add(job)
         run.jobs_new = 1
     db.flush()
@@ -260,7 +260,7 @@ def save_reading(job: Job, reading: JobReading, text: str, run: Run | None = Non
         changes.notes.append(f"Profile fit: {score}{was}")
     record_score(job, score, reading.profile_fit_rationale, "read", run, judged)
     if changes.notes:
-        add_event(job, "details_updated", "AI", note="\n".join(changes.notes))
+        add_event(job, "details_updated", "AI", note="\n".join(changes.notes), run=run)
     return _mismatches(job, reading)
 
 

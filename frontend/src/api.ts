@@ -34,6 +34,7 @@ export type Job = {
   application_status: string;
   follow_up_on: string | null;
   created_at: string;
+  updated_at: string; // when anything about it last changed, by anyone
   company_excluded: boolean;
 };
 
@@ -43,6 +44,7 @@ export type JobEvent = {
   actor: string;
   occurred_at: string;
   note: string | null;
+  run_id: number | null; // the run that made it
 };
 
 // One profile fit given to a job, by an AI or the old tracker.
@@ -115,7 +117,20 @@ export type Run = {
   company_id: number | null; // a website run's company
 };
 
-export type RunDetail = Run & { prompt_text: string | null; raw_output: string | null };
+// A job a run found, removed, reopened or updated.
+export type RunChange = {
+  job_id: number;
+  company: string;
+  title: string;
+  type: string;
+  note: string | null;
+};
+
+export type RunDetail = Run & {
+  prompt_text: string | null;
+  raw_output: string | null;
+  changes: RunChange[];
+};
 
 // Saved companies, and companies that so far only appear on jobs (saved false, id null).
 export type Company = {
