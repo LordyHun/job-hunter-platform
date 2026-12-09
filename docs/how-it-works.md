@@ -34,11 +34,11 @@ which decides which ones fit your prompt.
 
 | Page | What it's for |
 |---|---|
-| **Jobs** | Every job, with the **Run scout now** and **Check postings** buttons. Search by company or title, sort by any column, or add a job by hand. |
+| **Jobs** | Every job, with the **Run scout now** and **Check postings** buttons. Search by company or title, sort by any column, or add a job by hand. **Updated** is when anything about a job last changed, by a run or by you; sort by it under **All** to see what the last runs removed or changed. |
 | **Job** (click a title) | The job's details, your notes and follow-up date, your application status, the posting buttons, tailored CVs and the timeline. |
 | **Prompts** | What the scout looks for, the keywords used to filter job feeds, and the countries an employer can hire you in. |
 | **Schedules** | When each prompt runs, and on which AI subscription. |
-| **Runs** | The last 100 scout runs and posting checks, with their results, errors, the exact prompt sent and the AI's raw answer. |
+| **Runs** | The last 100 scout runs and posting checks, with their results, errors, the jobs each one found, removed, reopened or updated, the exact prompt sent and the AI's raw answer. |
 | **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
 | **Companies** | Every company you saved or have a job from, with its logo, rating and counts of jobs, open postings and applications. Filter by watched, excluded or applied to. **Add** saves any company, with or without a careers link to watch. |
 | **Company** (click a company) | What you keep about it, its rating, statistics from its jobs, and its jobs. **Edit**, **Read website** and **Delete** are here. A job's page links to its company. |
@@ -318,7 +318,8 @@ if its posting reopens.
 ## Your status and the timeline
 
 Every job has a timeline. Each entry has a date and says who made it: you, the scout, a posting
-check or the import.
+check or the import. An entry made by a run links to that run, and a run on the Runs page lists the
+jobs it found, removed, reopened or updated.
 
 | Entry | Made by |
 |---|---|

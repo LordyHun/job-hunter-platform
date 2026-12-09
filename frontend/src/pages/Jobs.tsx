@@ -28,7 +28,7 @@ import {
   useApi,
   useSend,
 } from "../api";
-import { formatDate, formatPay, payMidpoint, STATUSES, statusOptions } from "../labels";
+import { formatDate, formatPay, formatTime, payMidpoint, STATUSES, statusOptions } from "../labels";
 import { useReadOptions } from "../ReadWithAi";
 import { RunScout } from "../RunScout";
 
@@ -70,6 +70,7 @@ const COLUMNS: Record<string, Column> = {
   Pay: { sortBy: payMidpoint, highestFirst: true },
   Posting: { sortBy: (j) => Object.keys(POSTING_COLORS).indexOf(postingLabel(j)) },
   Found: { sortBy: (j) => j.created_at, highestFirst: true },
+  Updated: { sortBy: (j) => j.updated_at, highestFirst: true },
   "Your status": { sortBy: (j) => Object.keys(STATUSES).indexOf(j.application_status) },
 };
 
@@ -245,6 +246,7 @@ export function Jobs() {
                   <Posting job={job} />
                 </Table.Td>
                 <Table.Td>{formatDate(job.created_at)}</Table.Td>
+                <Table.Td title={formatTime(job.updated_at)}>{formatDate(job.updated_at)}</Table.Td>
                 <Table.Td>
                   <StatusSelect job={job} />
                 </Table.Td>

@@ -109,7 +109,7 @@ def save_results(
     for recheck in _valid(Recheck, data.get("rechecks", []), problems):
         # Each job counts once, so a repeated answer can't pass for a second check.
         if job := by_id.pop(recheck.job_id, None):
-            record_check(job, recheck.status, "scout", recheck.evidence)
+            record_check(job, recheck.status, "scout", recheck.evidence, run)
             if job.posting_status == "removed":
                 run.jobs_removed += 1
 
@@ -128,7 +128,7 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
         run.jobs_updated += 1
         if job.posting_status == "removed":  # advertised again, usually with a new link
             job.url, job.link_key = found.url, link_key(found.url)
-        record_check(job, "open", "scout")
+        record_check(job, "open", "scout", run=run)
     else:
         job = new_job(
             run.user_id,
@@ -140,7 +140,7 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
             details={},
             last_checked_at=now(),
         )
-        add_event(job, "found", "scout")
+        add_event(job, "found", "scout", run=run)
         db.add(job)
         run.jobs_new += 1
 

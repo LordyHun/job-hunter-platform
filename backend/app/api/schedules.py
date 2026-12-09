@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import CurrentUser, Db, get_owned
-from app.models import Prompt, Run, Schedule
+from app.models import Job, JobEvent, Prompt, Run, Schedule
 from app.scout.schedule import ACTIVE, ONE_JOB, POSTING_CHECK, new_run, next_run
 
 router = APIRouter()
@@ -71,9 +71,20 @@ class RunSummary(BaseModel):
     company_id: int | None
 
 
+class RunChange(BaseModel):
+    """A job this run found, removed, reopened or updated, from the job's timeline."""
+
+    job_id: int
+    company: str
+    title: str
+    type: str
+    note: str | None
+
+
 class RunDetail(RunSummary):
     prompt_text: str | None
     raw_output: str | None
+    changes: list[RunChange] = []
 
 
 @router.get("/schedules")
@@ -155,4 +166,12 @@ def check_postings(user: CurrentUser, db: Db) -> RunSummary:
 
 @router.get("/runs/{id}")
 def get_run(id: int, user: CurrentUser, db: Db) -> RunDetail:
-    return RunDetail.model_validate(get_owned(db, Run, id, user))
+    run = get_owned(db, Run, id, user)
+    rows = db.execute(
+        select(JobEvent.job_id, Job.company, Job.title, JobEvent.type, JobEvent.note)
+        .join(Job, Job.id == JobEvent.job_id)
+        .where(JobEvent.run_id == run.id, Job.user_id == user.id)
+        .order_by(JobEvent.type, Job.company, Job.title)
+    )
+    changes = [RunChange(**row._mapping) for row in rows]
+    return RunDetail.model_validate(run).model_copy(update={"changes": changes})

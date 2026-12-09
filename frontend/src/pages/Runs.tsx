@@ -1,5 +1,6 @@
 import {
   Accordion,
+  Anchor,
   Badge,
   Code,
   Loader,
@@ -10,10 +11,10 @@ import {
   Title,
   UnstyledButton,
 } from "@mantine/core";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { type Prompt, type RunDetail, useApi, useRuns } from "../api";
-import { formatTime, PROVIDERS } from "../labels";
+import { EVENTS, formatTime, PROVIDERS } from "../labels";
 
 const COLORS = { queued: "gray", running: "blue", succeeded: "green", failed: "red" };
 
@@ -97,6 +98,33 @@ function RunInfo({ id }: { id: number }) {
         <Text c={run.status === "failed" ? "red" : "dimmed"} style={{ whiteSpace: "pre-wrap" }}>
           {run.error}
         </Text>
+      )}
+      {run.changes.length > 0 && (
+        <Table>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Change</Table.Th>
+              <Table.Th>Job</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {run.changes.map((change) => (
+              <Table.Tr key={`${change.job_id}-${change.type}`}>
+                <Table.Td style={{ whiteSpace: "nowrap" }}>
+                  {EVENTS[change.type] ?? change.type}
+                </Table.Td>
+                <Table.Td>
+                  <Anchor component={Link} to={`/jobs/${change.job_id}`}>
+                    {change.title}
+                  </Anchor>
+                  <Text size="sm" c="dimmed">
+                    {change.company}
+                  </Text>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
       )}
       <Accordion multiple>
         {Object.entries({ "Prompt sent": run.prompt_text, "Raw answer": run.raw_output }).map(

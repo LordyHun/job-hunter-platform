@@ -1,9 +1,25 @@
 from datetime import UTC, date, datetime
 from typing import ClassVar
 
-from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, UniqueConstraint, text
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    UniqueConstraint,
+    event,
+    inspect,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    validates,
+)
 
 from app.links import clean_link
 
@@ -190,6 +206,9 @@ class Job(Base):
     notes: Mapped[str] = mapped_column(default="")
 
     created_at: Mapped[datetime] = mapped_column(default=now)
+    # When anything about the job last changed: its fields or its timeline, by anyone. A check
+    # that only finds the posting as it was doesn't count. Set on every flush (see below).
+    updated_at: Mapped[datetime] = mapped_column(default=now)
     events: Mapped[list[JobEvent]] = relationship(
         back_populates="job",
         cascade="all, delete-orphan",
@@ -216,6 +235,10 @@ class JobEvent(Base):
     actor: Mapped[str]  # "you", "scout", "posting check" or "import"
     occurred_at: Mapped[datetime] = mapped_column(default=now)
     note: Mapped[str | None]
+    # The run that made this entry, so a run can list the jobs it found, removed or reopened.
+    run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("runs.id", ondelete="SET NULL"), index=True
+    )
 
     job: Mapped[Job] = relationship(back_populates="events")
 
@@ -331,3 +354,32 @@ class TailoredCv(Base):
     pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     pdf_made_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+# A check that finds nothing new only moves `last_checked_at`, which isn't a change to the job.
+NOT_CHANGES = {"last_checked_at", "updated_at"}
+
+
+def _job_changed(job: Job) -> bool:
+    for attribute in inspect(job).attrs:
+        if attribute.key in NOT_CHANGES:
+            continue
+        history = attribute.history
+        if attribute.key in ("events", "scores"):  # entries added or deleted
+            if history.added or history.deleted:
+                return True
+        elif history.added and list(history.added) != list(history.deleted):
+            return True
+    return False
+
+
+@event.listens_for(Session, "before_flush")
+def _mark_updated(session: Session, _context: object, _instances: object) -> None:
+    """Whoever changes a job, through whichever code, moves its `updated_at`."""
+    changed = {o for o in session.dirty if isinstance(o, Job) and _job_changed(o)}
+    for entry in (*session.new, *session.deleted):
+        if isinstance(entry, JobEvent | JobScore) and entry.job is not None:
+            changed.add(entry.job)
+    for job in changed:
+        if job not in session.new and job not in session.deleted:
+            job.updated_at = now()

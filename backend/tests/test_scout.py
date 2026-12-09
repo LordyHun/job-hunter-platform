@@ -122,6 +122,38 @@ def test_posting_check_removes_and_reopens_jobs_without_ai(db, user, page_checks
     assert [e.type for e in job.events] == ["posting_removed", "posting_reopened"]
 
 
+def test_a_run_lists_the_jobs_it_found_removed_or_reopened(db, user, client, scout, page_checks):
+    job = new_job(user.id, "Acme", "Engineer", "https://acme.test/1", source="test", details={})
+    db.add(job)
+    db.commit()
+    page_checks[job.url] = "removed"
+    changes = []
+    for _ in range(2):
+        run = Run(user_id=user.id, provider=POSTING_CHECK, trigger="manual")
+        db.add(run)
+        worker.execute(db, run)
+        changes.append(client.get(f"/api/runs/{run.id}").json()["changes"])
+    assert changes == [
+        [],  # not found once
+        [
+            {
+                "job_id": job.id,
+                "company": "Acme",
+                "title": "Engineer",
+                "type": "posting_removed",
+                "note": None,
+            }
+        ],
+    ]
+    page_checks[job.url] = "open"
+    run = scout(found(company="Globex", url="https://globex.test/2"))
+    listed = client.get(f"/api/runs/{run.id}").json()["changes"]
+    assert [(c["company"], c["type"]) for c in listed] == [
+        ("Globex", "found"),
+        ("Acme", "posting_reopened"),
+    ]
+
+
 def test_removed_job_reopens_when_advertised_under_a_new_link(db, user, scout, page_checks):
     job = new_job(user.id, "Acme", "Engineer", "https://acme.test/1", source="test", details={})
     job.posting_status = "removed"

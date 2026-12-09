@@ -50,6 +50,7 @@ export function Job() {
     Contract: job.contract_type,
     Posted: formatDate(job.posted_on),
     "Last checked": formatTime(job.last_checked_at),
+    "Last updated": formatTime(job.updated_at),
     "Why the profile fits": job.profile_fit_rationale,
     ...job.details,
   };
@@ -322,6 +323,14 @@ function EventBody({ jobId, event }: { jobId: number; event: JobEvent }) {
         )}
         <Text size="xs" c="dimmed">
           {formatTime(event.occurred_at)}, {event.actor}
+          {event.run_id !== null && (
+            <>
+              {", "}
+              <Anchor component={Link} to={`/runs?run=${event.run_id}`} inherit>
+                open run
+              </Anchor>
+            </>
+          )}
         </Text>
       </div>
       {event.actor === "you" && !event.type.startsWith("posting_") && (
