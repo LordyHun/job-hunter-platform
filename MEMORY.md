@@ -117,6 +117,18 @@ Newest first.
   against the live sites with the app's User-Agent, and no closed GULP project was seen (only that
   unknown ones answer 404). Open: issue 50's question of an account on either portal.
 
+- **Prompts page warns about scoring rules in a prompt.** Since issue 45 the app owns scoring,
+  so a prompt that sets its own weighting contradicts the profile fit rules the prompt builder
+  adds. The Prompts form now shows a yellow note while the text mentions a pay fit, has a line
+  with two or more percentages and mentions scores or weights, or gives scores out of 100. It
+  only warns; saving still works. Verified: Biome and `tsc` pass; the check was run in Node
+  against an old-style weighted Scoring section (warned), the new wording with pay floors and an
+  equity percentage (no warning), "Weight skills 60% and seniority 40%" and "80/100" (warned).
+  Not tried in the browser. Also looked into contract project sites: freelancermap's and GULP's
+  terms forbid passing listings on to others but say nothing against automated access, and their
+  robots.txt allows the project lists, so neither went into `blocked_sites.py`; Malt has no public
+  project list. Reading them is planned in issue 50.
+
 - **Company data and a page per company (issues 26 and 27).** At the owner's request. Migration
   `d8f3a5b2c417` adds to `companies`: website, summary, headquarters, size, notes, a rating with
   review count, date checked and note, a logo and `website_read_at`; and `runs.company_id`. Jobs
