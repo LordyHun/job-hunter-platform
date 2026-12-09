@@ -80,7 +80,7 @@ class Run(Base):
     prompt_id: Mapped[int | None] = mapped_column(ForeignKey("prompts.id", ondelete="SET NULL"))
     provider: Mapped[str]  # claude, codex, or "posting check", which uses no AI
     model: Mapped[str | None]
-    trigger: Mapped[str]  # "schedule", "manual", "tailor" or "read"
+    trigger: Mapped[str]  # "schedule", "manual", "tailor", "read" or "website"
     status: Mapped[str] = mapped_column(default="queued")  # queued, running, succeeded, failed
     created_at: Mapped[datetime] = mapped_column(default=now)
     started_at: Mapped[datetime | None]
@@ -98,13 +98,17 @@ class Run(Base):
     # A read run's job, or the link it reads when the job isn't saved yet.
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
     url: Mapped[str | None]
+    # A website run's company. Its url is the website as it was when the run was queued.
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"))
 
     prompt: Mapped[Prompt | None] = relationship()
     user: Mapped[User] = relationship()
 
 
 class Company(Base):
-    """A company to watch (it has a career board) or to exclude."""
+    """What the user keeps about a company: whether to watch its career board or exclude it, and
+    its details. Jobs belong to it by `company_key`; a company that only appears on jobs has no
+    row until something is saved about it."""
 
     __tablename__ = "companies"
     __table_args__ = (UniqueConstraint("user_id", "name_key"),)
@@ -117,6 +121,26 @@ class Company(Base):
     board_slug: Mapped[str | None]
     excluded: Mapped[bool] = mapped_column(default=False)
     excluded_reason: Mapped[str | None]
+
+    # Written by the user. Reading the website fills in an empty summary and the logo.
+    website: Mapped[str | None]
+    summary: Mapped[str | None]
+    headquarters: Mapped[str | None]
+    size: Mapped[str | None]  # as written, such as "51-200 people"
+    notes: Mapped[str] = mapped_column(default="", server_default="")
+    # A review site's score, looked up and entered by hand: 0 to 5, with one decimal.
+    rating: Mapped[float | None]
+    review_count: Mapped[int | None]
+    rating_checked_on: Mapped[date | None]
+    rating_note: Mapped[str | None]  # such as where the score is from
+    # A small PNG made by the app from the website's icon, never the file as fetched.
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    website_read_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(default=now, server_default=text("now()"))
+
+    @validates("website")
+    def _without_tracking(self, _column: str, url: str | None) -> str | None:
+        return clean_link(url)
 
 
 class Job(Base):

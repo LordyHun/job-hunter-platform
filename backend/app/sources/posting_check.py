@@ -61,8 +61,8 @@ def _require_public_peer(event: str, info: dict[str, Any]) -> None:
         raise UnsafeUrl(address)
 
 
-def fetch_public_page(url: str) -> tuple[int, str, str]:
-    """Returns the status, final address and text of a page."""
+def fetch_public(url: str, max_bytes: int) -> tuple[int, str, bytes, str | None]:
+    """Returns the status, final address, body (cut at `max_bytes`) and declared encoding."""
     with time_limit(FETCH_SECONDS, too_slow()), httpx.Client(headers=HEADERS, timeout=20) as client:
         for _ in range(6):
             if is_blocked(url):  # inside the loop, so that redirects are covered too
@@ -75,14 +75,16 @@ def fetch_public_page(url: str) -> tuple[int, str, str]:
                 body = b""
                 for chunk in response.iter_bytes():
                     body += chunk
-                    if len(body) > MAX_PAGE_BYTES:
+                    if len(body) > max_bytes:
                         break
-                return (
-                    response.status_code,
-                    url,
-                    body.decode(response.encoding or "utf-8", "replace"),
-                )
+                return response.status_code, url, body[:max_bytes], response.encoding
     raise httpx.TooManyRedirects(url)
+
+
+def fetch_public_page(url: str) -> tuple[int, str, str]:
+    """Returns the status, final address and text of a page."""
+    status, final_url, body, encoding = fetch_public(url, MAX_PAGE_BYTES)
+    return status, final_url, body.decode(encoding or "utf-8", "replace")
 
 
 def check_page(url: str) -> CheckResult:

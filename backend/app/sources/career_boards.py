@@ -33,6 +33,15 @@ POSTING_LINKS = {
     "ashby": "https://jobs.ashbyhq.com/{}/{}",
     "greenhouse": "https://job-boards.greenhouse.io/{}/jobs/{}",
 }
+# A board's own page, which `board_from_url` reads back.
+BOARD_LINKS = {
+    "ashby": "https://jobs.ashbyhq.com/{}",
+    "greenhouse": "https://job-boards.greenhouse.io/{}",
+    "lever": "https://jobs.lever.co/{}",
+    "personio": "https://{}.jobs.personio.de",
+    "teamtailor": "https://{}.teamtailor.com",
+    "workable": "https://apply.workable.com/{}",
+}
 APIS = {
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{}?includeCompensation=true",
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs"
@@ -86,6 +95,10 @@ def boards_named_in(kind: str, markup: str) -> list[str]:
     """The names of the boards of this kind that a page loads, first named first."""
     names = (unquote(name) for name in re.findall(EMBEDDED_BOARDS[kind], markup, re.IGNORECASE))
     return [name for name in dict.fromkeys(names) if name.lower() not in NOT_BOARDS]
+
+
+def board_link(kind: str, slug: str) -> str:
+    return BOARD_LINKS[kind].format(quote(slug, safe=""))
 
 
 def posting_link(kind: str, slug: str, posting_id: str) -> str:

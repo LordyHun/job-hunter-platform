@@ -68,6 +68,7 @@ class RunSummary(BaseModel):
     usage_before: dict | None
     usage_after: dict | None
     job_id: int | None
+    company_id: int | None
 
 
 class RunDetail(RunSummary):

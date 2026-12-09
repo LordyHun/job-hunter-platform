@@ -33,6 +33,10 @@ install and data go in the git-ignored `private/MEMORY.md`.
   pay notes (issue 28), and two scores per job: **profile fit** from the AI and **pay fit** from
   code, against the minimum and target pay on the Profile page (issue 45, 2026-12-09). Every
   profile fit is kept with its AI, model and time, for comparing the AIs.
+- Companies (issues 26 and 27, 2026-12-09): every company saved or seen on a job, each with a
+  page for its details, a hand-entered rating, a logo and summary read from its website without
+  AI, statistics from its jobs' timelines, renaming that moves its jobs, and deleting with or
+  without its jobs.
 - Docs in `docs/`, and these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
@@ -91,6 +95,28 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-09
+
+- **Company data and a page per company (issues 26 and 27).** At the owner's request. Migration
+  `d8f3a5b2c417` adds to `companies`: website, summary, headquarters, size, notes, a rating with
+  review count, date checked and note, a logo and `website_read_at`; and `runs.company_id`. Jobs
+  still join companies by key, with no foreign key, so a company only on jobs has no row: the API
+  addresses companies by key (`/companies/{key}`) and lists both kinds. Any company can be saved
+  without a board or exclusion; `POST /companies` now only changes the fields given; `PUT` sets
+  all, and a new name rewrites its jobs' `company` and `company_key`, refused (409) rather than
+  merging when the name is another saved company's or a title clashes. `DELETE ?jobs=keep|delete`.
+  **Read website** queues a `website` run (no AI): the home page through posting checks' guarded
+  fetch (now `fetch_public`, returning bytes), its description as summary only when empty, and its
+  icon redrawn by Pillow (now a direct dependency) as a 128 px PNG, never SVG, served with
+  `default-src 'none'`. Stats (median days live, reply rate and median reply time from Applied to
+  Screening/Interviewing/Offer/Rejected, waiting, ghosted) are worked out when read. Defaults
+  chosen without the owner: the rating is typed in, with a "Look it up" Google search link, as
+  issue 41 plans; extra fields kept are headquarters, size and notes; the summary isn't AI-written
+  or sent to the AI. Verified: ruff, mypy, Biome, `tsc` and 307 tests pass (14 new), migration
+  down and up. Run outside Docker (Python 3.15.0b4, Postgres 16). In the browser on a made-up
+  copy, with only the website's pages staged: the list (5 companies, filters, logo and initials),
+  a company page with stats checked by hand, editing and renaming (the job page followed), adding
+  by name, deleting a company only on jobs with its jobs, and a phone-sized screen. Open: issue
+  41's blocking of Glassdoor and giving ratings to the AI; no logo fetched from a real site yet.
 
 - **Profile fit history, to compare the AIs (added to pull request 48).** At the owner's request,
   scores are a timestamped list of which AI scored a job and when. New table `job_scores`
