@@ -102,6 +102,8 @@ backend/
     sources/
       __init__.py        Posting type, HTML to text, HTTP helpers
       feeds.py           job feeds
+      projects.py        freelancermap and GULP, the project portals
+      job_data.py        a page's schema.org JobPosting
       remote.py          leaves out postings that aren't remote from your countries
       career_boards.py   Ashby, Greenhouse, Lever, Personio, Teamtailor, Workable
       posting_check.py   checks without AI, and finding the board behind an embedded posting
@@ -683,7 +685,8 @@ characters, else the job's page read once through the same address checks as pos
 ### Reading one job
 
 A `read` run (`reading.read_job`) first reads the posting without AI through
-`posting_reader.read_posting`: a board link through the board's API, an embedded board through
+`posting_reader.read_posting`: a board link through the board's API, a GULP project through
+GULP's API (its page only works in a browser), an embedded board through
 `posting_check.find_on_board`, else the page's schema.org `JobPosting` JSON-LD, else its text if
 it has at least 500 characters. A run for a link that isn't saved yet creates the job from the
 company and title read, or from the AI's answer when only text was read. Code-read facts only fill
@@ -798,11 +801,13 @@ jobs point at it.
 
 | Link | Result |
 |---|---|
+| A GULP project | `open` if GULP's API has it, `removed` for a 404 or 410, `unclear` otherwise |
 | A posting on a supported career board | `open` if the board's API lists its ID, `removed` if not, `unclear` if the board can't be read |
 | A company page showing an Ashby or Greenhouse board (`?ashby_jid=` or `?gh_jid=`) | The first time, the page is read for the boards it loads (at most 3), and the first that lists the ID becomes `jobs.board_url`, which later checks use as above. `unclear` until one does |
 | Any other page, status 404 or 410 | `removed` |
 | Any other status of 400 or more, a network error, an unsafe address, or a redirect to a blocked site | `unclear` |
 | A page whose text says the job is closed | `removed` |
+| A freelancermap project | `removed` if the page's data says it isn't active, `open` if it is. Closed projects stay online with the same text |
 | A posting link that redirects to a page that isn't a posting | `unclear` |
 | A page with less than 500 characters of text | `unclear`, it probably needs a browser |
 | Anything else | `open` |

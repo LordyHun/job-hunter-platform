@@ -209,6 +209,9 @@ def open_to(home: Collection[str]) -> set[str]:
 def left_out(posting: Posting, home: Collection[str]) -> str | None:
     """Why a posting can't be a remote role open to someone in `home`, or None if it may be."""
     where = f"{posting.title} | {posting.location}"
+    # A project portal's share, as in "80% remote": the rest is in the client's office.
+    if posting.remote_share is not None and posting.remote_share < 100:
+        return "not remote"
     if not posting.remote and (
         not _REMOTE.search(f"{where} {posting.description}")
         or (_ON_SITE.search(where) and not _REMOTE.search(where))

@@ -23,6 +23,7 @@ from app.sources.career_boards import (
     read_board,
 )
 from app.sources.closed_notice import says_closed
+from app.sources.projects import check_gulp, freelancermap_active
 from app.time_limits import time_limit
 
 MAX_PAGE_BYTES = 2_000_000
@@ -99,6 +100,8 @@ def check_page(url: str) -> CheckResult:
         return "unclear"
     if says_closed(text):
         return "removed"
+    if (active := freelancermap_active(final_url, markup)) is not None:
+        return "open" if active else "removed"
     sent_elsewhere = link_key(url) and not link_key(final_url)
     needs_a_browser = len(text) < 500
     return "unclear" if sent_elsewhere or needs_a_browser else "open"
@@ -111,6 +114,8 @@ MAX_EMBEDDED_BOARDS = 3
 
 def check_posting(url: str, boards: Boards) -> CheckResult:
     """`boards` remembers boards already read, so each is read once per round."""
+    if found_on_gulp := check_gulp(url):  # its page only shows the project in a browser
+        return found_on_gulp
     if embedded_posting(url):
         # The page itself only shows the posting in a browser, so it can't say it's open.
         return "open" if find_on_board(url, boards) else "unclear"

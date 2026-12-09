@@ -52,6 +52,10 @@ Find the employer's own posting instead, or leave the role out.
 - Judge profile fit against the candidate's experience and skills above. A requirement the \
 candidate doesn't meet lowers the score most. Pay, location and the company don't count.
 - Give pay only as the role publishes it. Never estimate it.
+- Postings with "kind": "contract project" are freelance or contract projects, often \
+advertised by a broker. For them the broker counts as the company, its posting as the \
+employer's page, and contract_type is the kind of contract. Their pay is usually an hourly or \
+daily rate.
 - Never return a role from excluded_companies. Return one from known_jobs only if something \
 important changed, such as pay now being published.
 - For each job in jobs_to_recheck, open its link and report whether it is still open.
@@ -131,6 +135,7 @@ def build_prompt(db: Session, run: Run) -> Brief:
                 "location": p.location,
                 "pay": p.salary,
                 "description": p.description[:500],
+                **({"kind": "contract project"} if p.contract else {}),
             }
             for number, p in enumerate(postings, 1)
         ),

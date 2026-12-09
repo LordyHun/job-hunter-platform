@@ -15,6 +15,14 @@ from app.sources import (
     to_datetime,
     web_link,
 )
+from app.sources.projects import (
+    FREELANCERMAP_SEARCH,
+    GULP_SEARCH,
+    freelancermap_project,
+    freelancermap_projects,
+    gulp_project,
+    gulp_projects,
+)
 
 log = logging.getLogger(__name__)
 
@@ -150,6 +158,7 @@ def _rss(address: str) -> list:
 # most four a day, so one request for all its jobs is better. Left out: We Work Remotely's
 # full-stack feed, which lists hundreds of big companies' jobs of every kind, and the Python.org
 # job board, whose feed has no dates, so its postings would be sent to the AI on every run.
+# freelancermap and GULP list freelance and contract projects, many through brokers.
 FEEDS: list[tuple[str, Callable[[dict], Posting], Callable[[str], list]]] = [
     ("https://remoteok.com/api", _remoteok, get_jobs),
     ("https://remoteok.com/api?tags={}", _remoteok, get_jobs),
@@ -163,6 +172,8 @@ FEEDS: list[tuple[str, Callable[[dict], Posting], Callable[[str], list]]] = [
     ),
     ("https://www.workingnomads.com/api/exposed_jobs/", _working_nomads, get_jobs),
     (f"{HN_SEARCH}?tags=story,author_whoishiring&hitsPerPage=5", _hacker_news, _hiring_thread),
+    (FREELANCERMAP_SEARCH, freelancermap_project, freelancermap_projects),
+    (GULP_SEARCH, gulp_project, gulp_projects),
 ]
 
 

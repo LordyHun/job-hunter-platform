@@ -12,7 +12,8 @@ install and data go in the git-ignored `private/MEMORY.md`.
   backend (Python 3.15), React, Vite and Mantine on the frontend (Node 26). Postgres 19.
 - Scout runs on a Claude or ChatGPT subscription through the `claude` and `codex` CLIs, with web
   search as their only tool. Job feeds and watched career boards supply postings for the AI to
-  judge: seven feeds, and boards on Ashby, Greenhouse, Lever, Personio, Teamtailor and Workable.
+  judge: seven feeds, two project portals for contract work (freelancermap and GULP, issue 50),
+  and boards on Ashby, Greenhouse, Lever, Personio, Teamtailor and Workable.
   A prompt's **Remote from** countries leave out, without AI, postings that clearly aren't remote
   roles open to someone there.
 - Posting checks without AI: at the start of every run, from the Check postings button, and daily.
@@ -95,6 +96,26 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-09
+
+- **Contract projects from freelancermap and GULP (issue 50).** At the owner's request, following
+  the issue's plan. `sources/projects.py` reads both like feeds, for the first three keywords,
+  every six hours, with the generic User-Agent. freelancermap: its list page's
+  `ProjectSearch` React data (`remoteInPercent=100`, all countries, newest first), keeping only
+  `contracting` projects at 100% remote; its `remote` filter value returns onsite roles, `100`
+  works. GULP's list is a browser-only app, so its own search API is asked (POST, `remote: true`,
+  20 newest) and each project's details once per process for the full text and rate, never the
+  contact person. Postings get `contract` (the prompt marks them `"kind": "contract project"`, and
+  a saved job without the AI's contract type gets "freelance or contract") and `remote_share`
+  (from "remote 90%" text; below 100 is "not remote" for Remote from). Rates are read from the
+  text into pay ("EUR 82 (hour)"). Posting checks: freelancermap keeps closed projects online
+  with the same text and only its page data's `active` says so; GULP projects are asked of its
+  API (404 removed). Read with AI reads GULP projects through the API. The JSON-LD helpers moved
+  to `sources/job_data.py`. Verified: ruff, mypy and 329 tests pass (22 new, made-up pages), and
+  six checks each undid one piece and saw a test fail. Run outside Docker (Python 3.15.0b4,
+  Postgres 16). The pages and API answers were looked at in a browser on 2026-12-09, but neither
+  this environment nor the Mac's could reach the sites from code, so the readers haven't run
+  against the live sites with the app's User-Agent, and no closed GULP project was seen (only that
+  unknown ones answer 404). Open: issue 50's question of an account on either portal.
 
 - **Prompts page warns about scoring rules in a prompt.** Since issue 45 the app owns scoring,
   so a prompt that sets its own weighting contradicts the profile fit rules the prompt builder

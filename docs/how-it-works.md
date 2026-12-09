@@ -116,6 +116,13 @@ pay text without figures, such as "Competitive".
    Working Nomads, and the newest "Ask HN: Who is hiring?" thread on Hacker News, where many small
    companies post. Each feed address is read at most once every six hours, and their terms ask for
    a link back, so jobs found through a feed link to the feed's page as their source.
+   **Project portals**, freelancermap and GULP, are read the same way, for freelance and contract
+   projects, many of them advertised by brokers: from freelancermap, the newest fully remote
+   freelance projects; from GULP, the newest projects that allow remote work, each with its own
+   page's text. Their postings are marked as contract projects for the AI, with an hourly or
+   daily rate when the text names one. Both portals' terms limit use to your own purposes and
+   forbid passing listings on, which this app keeps to, and contact people's details are never
+   read.
 3. **Career boards** of companies you watch, on Ashby, Greenhouse, Lever, Personio, Teamtailor or
    Workable. Every open role on the board is read. Personio and Teamtailor are common with European
    companies that the big job boards miss.
@@ -140,6 +147,8 @@ Postings from feeds and boards are only passed to the AI if they:
   the description don't change that: in real postings they were "anywhere in Poland", "a global
   leader", privacy notices for the European Economic Area or "the EU AI Act", not where the
   employer hires. Jobs from sites that only list remote roles, such as RemoteOK, count as remote.
+  A project that names a share of remote work below 100%, such as "Vienna (remote 90%)", is
+  left out as not remote: the rest of the time is in the client's office.
   Anything else goes to the AI, since leaving out a good role costs more than letting a bad one
   through. The worker's log says how many were left out and why.
 
