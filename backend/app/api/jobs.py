@@ -44,6 +44,7 @@ class JobSummary(BaseModel):
     application_status: str
     follow_up_on: date | None
     created_at: datetime
+    updated_at: datetime  # when anything about it last changed, by anyone
     company_excluded: bool = False
 
 
@@ -55,6 +56,7 @@ class Event(BaseModel):
     actor: str
     occurred_at: datetime
     note: str | None
+    run_id: int | None  # the run that made it
 
 
 class Score(BaseModel):

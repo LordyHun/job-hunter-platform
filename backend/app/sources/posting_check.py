@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.jobs import CheckResult, record_check
 from app.links import link_key
-from app.models import Job, User, now
+from app.models import Job, Run, User, now
 from app.sources import FETCH_SECONDS, HEADERS, Posting, plain_text, too_slow, web_link
 from app.sources.blocked_sites import is_blocked
 from app.sources.career_boards import (
@@ -170,7 +170,7 @@ def check_job(job: Job, boards: Boards) -> CheckResult:
     return check_posting(job.board_url or job.url, boards)
 
 
-def check_postings(db: Session, user: User) -> Counter[str]:
+def check_postings(db: Session, user: User, run: Run | None = None) -> Counter[str]:
     """Includes removed jobs, because some are reopened. Returns how many had each outcome."""
     jobs = db.scalars(
         select(Job).where(Job.user_id == user.id, Job.url.is_not(None), ~Job.removed_by_user)
@@ -185,7 +185,7 @@ def check_postings(db: Session, user: User) -> Counter[str]:
             continue
         was_removed = job.posting_status == "removed"
         result = check_job(job, boards)
-        record_check(job, result, "posting check")
+        record_check(job, result, "posting check", run=run)
         is_removed = job.posting_status == "removed"
         if was_removed:
             outcomes["still removed" if is_removed else "reopened"] += 1

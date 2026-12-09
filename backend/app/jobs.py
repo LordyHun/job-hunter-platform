@@ -42,9 +42,20 @@ def new_job(user_id: int, company: str, title: str, url: str | None, **values) -
 
 
 def add_event(
-    job: Job, type: str, actor: str, occurred_at: datetime | None = None, note: str | None = None
+    job: Job,
+    type: str,
+    actor: str,
+    occurred_at: datetime | None = None,
+    note: str | None = None,
+    run: Run | None = None,
 ) -> JobEvent:
-    event = JobEvent(type=type, actor=actor, occurred_at=occurred_at or now(), note=note or None)
+    event = JobEvent(
+        type=type,
+        actor=actor,
+        occurred_at=occurred_at or now(),
+        note=note or None,
+        run_id=run.id if run else None,
+    )
     job.events.append(event)
     refresh_status(job)
     return event
@@ -97,7 +108,9 @@ def mark_posting(job: Job, status: Literal["open", "removed"], note: str | None 
     job.posting_status, job.removed_by_user, job.failed_checks = "open", False, 0
 
 
-def record_check(job: Job, result: CheckResult, actor: str, note: str | None = None) -> None:
+def record_check(
+    job: Job, result: CheckResult, actor: str, note: str | None = None, run: Run | None = None
+) -> None:
     """A posting counts as removed only after two checks in a row say so."""
     if job.removed_by_user:
         return
@@ -111,11 +124,11 @@ def record_check(job: Job, result: CheckResult, actor: str, note: str | None = N
     job.last_checked_at = now()
     if result == "open":
         if job.posting_status == "removed":
-            add_event(job, "posting_reopened", actor, note=note)
+            add_event(job, "posting_reopened", actor, note=note, run=run)
         job.posting_status = "open"
         job.failed_checks = 0
         return
     job.failed_checks += 1
     if job.failed_checks >= 2 and job.posting_status != "removed":
         job.posting_status = "removed"
-        add_event(job, "posting_removed", actor, note=note)
+        add_event(job, "posting_removed", actor, note=note, run=run)

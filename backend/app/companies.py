@@ -174,7 +174,7 @@ def rename_jobs(db: Session, user_id: int, old_key: str, new_key: str, new_name:
     result = db.execute(
         update(Job)
         .where(Job.user_id == user_id, Job.company_key == old_key)
-        .values(company=new_name, company_key=new_key)
+        .values(company=new_name, company_key=new_key, updated_at=now())
     )
     return result.rowcount  # type: ignore[attr-defined]
 

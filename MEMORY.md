@@ -109,15 +109,31 @@ Newest first.
   Lever's `workplaceType` and Teamtailor's `remoteStatus` leaves hybrid and on-site roles out
   under Remote from; `known_jobs` lines carry the job's link (blocked links as null) and the
   prompt says a posting under another link is judged on its own, and that listed postings are
-  judged whatever their date. Verified: ruff, mypy and 341 tests pass (12 new), six checks each
+  judged whatever their date. Verified: ruff, mypy and 341 tests pass (12 new; 348 after merging pull request 53), six checks each
   undid one piece and saw a test fail, and the migration went down and up. Run outside Docker
   (Python 3.15.0b4, Postgres 16). freelancermap's live list was looked at in a browser: all 22
   "python" projects named Python in their text, 2 in their titles, and most had no skill tags.
   The two watched boards that returned nothing (a Lever and a Workable board) were checked in a
   browser and really list no roles. Not tried: a real run; the first one after deploying has a
-  backlog of old board roles, which the 60 places spread over several runs. Open: pull request
-  53's migration also follows `d8f3a5b2c417`, so whichever merges second needs its
-  `down_revision` moved.
+  backlog of old board roles, which the 60 places spread over several runs. Pull request 53 merged
+  first, so this migration follows its `e2b7c4d9f160`.
+
+- **When each job last changed, and the jobs each run changed.** At the owner's request: a run
+  that removed a job didn't say which. Runs never delete jobs; they mark the posting removed, so
+  the job was in Closed or All with nothing pointing to it. Migration `e2b7c4d9f160` adds
+  `jobs.updated_at` and `job_events.run_id`. A `before_flush` listener in `models.py` moves
+  `updated_at` whenever any other column but `last_checked_at` changes value, or a timeline entry or
+  profile fit is added or deleted, so a check finding a posting as it was doesn't count, and a
+  re-scoring scout run does. Renaming a company sets it in its bulk update. Existing jobs got their
+  latest entry or score, never later than the migration. Scout, posting check and read runs record
+  their run on the entries they make; `GET /runs/{id}` lists them as `changes`, and the Runs
+  page's run window shows them with links. The Jobs list has a sortable **Updated** column, and
+  the job page shows "Last updated" and links each run-made entry to its run. Verified: ruff, mypy,
+  Biome, `tsc` and 320 tests pass (7 new, incl. the migration), and four checks each undid one
+  piece and saw a test fail. Run outside Docker (Python 3.15.0b4, Postgres 16; the PDF tests need
+  Pango, so CI covers them). In the browser on a made-up copy: Updated sorted a job removed by
+  two posting checks first, the run window listed it as "Posting removed", and its timeline linked
+  to the run. Not tried: a real scout run.
 
 - **Contract projects from freelancermap and GULP (issue 50).** At the owner's request, following
   the issue's plan. `sources/projects.py` reads both like feeds, for the first three keywords,
