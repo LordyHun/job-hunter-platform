@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.identity import company_key, title_key
-from app.jobs import add_event, find_job, new_job
+from app.jobs import add_event, find_job, new_job, record_score
 from app.links import link_key
 from app.models import Company, Prompt, User
 from app.pay import set_pay_text
@@ -134,8 +134,6 @@ def job_from_row(user: User, row: dict):
         remote_rules=row["Location / Remote Rules"],
         contract_type=row["Contract Type"],
         posted_on=to_date(row["Posting Date"]),
-        profile_fit=int(row["Fit Score"]) if row["Fit Score"] is not None else None,
-        profile_fit_rationale=row["Fit Rationale"],
         posting_status="removed" if removed else "open" if posting[:4] == "open" else "unverified",
         last_checked_at=noon(checked) if checked else None,
         follow_up_on=to_date(row["Follow-up Date"]),
@@ -144,6 +142,10 @@ def job_from_row(user: User, row: dict):
         details={k: str(v) for k, v in row.items() if k and k not in MAPPED and v is not None},
     )
     set_pay_text(job, str(row["Published Compensation"] or ""))
+    if row["Fit Score"] is not None:
+        record_score(
+            job, int(row["Fit Score"]), row["Fit Rationale"], "import", scored_at=noon(found)
+        )
     add_event(job, "found", "import", noon(found))
     if removed:
         add_event(job, "posting_removed", "import", noon(checked or found), row["Posting Status"])

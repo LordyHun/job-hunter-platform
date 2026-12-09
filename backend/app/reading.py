@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import cv_profile
 from app.identity import company_key, title_key
-from app.jobs import add_event, find_job, new_job
+from app.jobs import add_event, find_job, new_job, record_score
 from app.models import Job, Run, now
 from app.pay import PayAnswer, job_pay, set_pay, set_pay_text
 from app.scout.prompt_builder import _lines
@@ -153,7 +153,7 @@ def read_job(db: Session, run: Run) -> None:
             )
         job = _add_job(db, run, url, reading.company, reading.title)
         fill_in(job, read)
-    problems += save_reading(job, reading, text)
+    problems += save_reading(job, reading, text, run)
     where = read.how or ("the saved posting" if text else "the web")
     run.summary = (
         f"Read from {where}. Profile fit {job.profile_fit}: {reading.profile_fit_rationale}"
@@ -232,7 +232,7 @@ def build_prompt(
     )
 
 
-def save_reading(job: Job, reading: JobReading, text: str) -> list[str]:
+def save_reading(job: Job, reading: JobReading, text: str, run: Run | None = None) -> list[str]:
     """Saves the AI's reading. Returns warnings, and notes each change on the job's timeline."""
     changes = _Changes(_normal(text))
     for field, label in FACTS.items():
@@ -248,18 +248,17 @@ def save_reading(job: Job, reading: JobReading, text: str) -> list[str]:
     for key, items in (("Must have", reading.must_have), ("Nice to have", reading.nice_to_have)):
         if listed := ", ".join(filter(None, map(_value, items))):
             details[key] = listed
-    job.details = {
-        **details,
-        "Evidence": reading.evidence,
+    judged = {
         "Matched skills": ", ".join(reading.matched_skills) or "None named",
         "Missing": ", ".join(reading.missing_requirements) or "Nothing named",
         "Seniority": SENIORITY[reading.seniority_fit],
     }
+    job.details = {**details, "Evidence": reading.evidence, **judged}
     score = min(max(reading.profile_fit, 0), 100)
     if score != job.profile_fit:
         was = f" (was {job.profile_fit})" if job.profile_fit is not None else ""
         changes.notes.append(f"Profile fit: {score}{was}")
-    job.profile_fit, job.profile_fit_rationale = score, reading.profile_fit_rationale
+    record_score(job, score, reading.profile_fit_rationale, "read", run, judged)
     if changes.notes:
         add_event(job, "details_updated", "AI", note="\n".join(changes.notes))
     return _mismatches(job, reading)

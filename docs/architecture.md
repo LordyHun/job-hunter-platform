@@ -247,6 +247,7 @@ erDiagram
     prompts |o--o{ runs : "used by"
     schedules |o--o{ runs : "started"
     jobs ||--o{ job_events : "timeline"
+    jobs ||--o{ job_scores : "profile fits"
     users ||--o{ notifications : owns
     runs |o--o{ notifications : "about"
     jobs |o--o{ notifications : "about"
@@ -360,6 +361,19 @@ erDiagram
         text actor
         timestamptz occurred_at
         text note
+    }
+    job_scores {
+        int id PK
+        int job_id FK
+        timestamptz scored_at
+        int profile_fit "0 to 100"
+        text rationale
+        text source "scout, read, import or earlier"
+        text provider "claude, codex or null"
+        text model "null for the default"
+        text prompt_name
+        int run_id FK
+        jsonb details
     }
     notifications {
         int id PK
@@ -665,6 +679,18 @@ is in the posting's text. `level`, `must_have` and `nice_to_have` go into `detai
 `Must have` and `Nice to have`. Changes are listed in one `details_updated` event by `AI`. A
 company or title that differs from the saved one is a warning in the run's `error`.
 
+### Profile fit history
+
+Every profile fit is kept in `job_scores`, through `jobs.record_score`, which also sets
+`jobs.profile_fit` and `profile_fit_rationale` to the latest. A scout run adds one for each job it
+returns (source `scout`), a read run one for its job (`read`), and the tracker import one for a
+row with a fit score (`import`). Each records the run's provider, its model (null for the CLI's
+default, whose actual name isn't recorded yet), the prompt's name at the time, the run and the
+`Matched skills`, `Missing` and `Seniority` it gave. Migration `c6e2f8a1d935` made each job's
+existing score its first entry: from the job's latest successful read run when it has one, else
+`import` for the old tracker's jobs and `earlier`, with no AI, for the rest. Job pages list them
+newest first under **Profile fit history**. Pay fit has no history, since code works it out.
+
 ### Pay
 
 `app/pay.py`. A job's pay is the advertised range as published (`pay_minimum`, `pay_maximum`,
@@ -920,6 +946,9 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
   "last_checked_at": "2026-12-05T08:17:02Z",
   "details": { "Evidence": "Opened the Greenhouse posting." },
   "notes": "Referral from a former colleague",
+  "scores": [
+    { "id": 3, "scored_at": "2026-12-04T10:02:11Z", "profile_fit": 82, "rationale": "The stack matches the profile.", "source": "read", "provider": "codex", "model": null, "prompt_name": "Backend roles", "run_id": 57, "details": { "Seniority": "Matches yours" } }
+  ],
   "events": [
     { "id": 7, "type": "found", "actor": "scout", "occurred_at": "2026-12-03T08:17:40Z", "note": null },
     { "id": 9, "type": "applied", "actor": "you", "occurred_at": "2026-12-04T10:00:00Z", "note": "Via their form" }

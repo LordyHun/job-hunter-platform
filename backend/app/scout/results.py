@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.identity import company_key
-from app.jobs import add_event, find_job, new_job, record_check
+from app.jobs import add_event, find_job, new_job, record_check, record_score
 from app.links import link_key
 from app.models import Company, Job, Run, now
 from app.pay import PayAnswer, save_answer, set_pay_text
@@ -158,16 +158,14 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
         set_pay_text(job, listed.salary)  # the feed's or board's own figures
     if listed and listed.description:
         job.posting_text = listed.description[:POSTING_TEXT_LENGTH]
-    job.profile_fit = min(max(found.profile_fit, 0), 100)
-    job.profile_fit_rationale = found.profile_fit_rationale
-    job.details = {
-        **job.details,
-        "Evidence": found.evidence,
+    judged = {
         "Matched skills": ", ".join(found.matched_skills) or "None named",
         "Missing": ", ".join(found.missing_requirements) or "Nothing named",
         "Seniority": {"below": "Below yours", "matches": "Matches yours", "above": "Above yours"}[
             found.seniority_fit
         ],
     }
+    job.details = {**job.details, "Evidence": found.evidence, **judged}
+    record_score(job, found.profile_fit, found.profile_fit_rationale, "scout", run, judged)
     db.flush()  # so a duplicate later in the same answer finds this job
     return None

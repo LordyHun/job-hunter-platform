@@ -9,6 +9,7 @@ import {
   Popover,
   Select,
   Stack,
+  Table,
   Text,
   Textarea,
   TextInput,
@@ -18,8 +19,16 @@ import {
 import { useDisclosure } from "@mantine/hooks";
 import { Link, useParams } from "react-router";
 
-import { type Account, type JobDetail, type JobEvent, useApi, useSend } from "../api";
-import { EVENTS, explainPayFit, formatDate, formatPay, formatTime, statusOptions } from "../labels";
+import { type Account, type JobDetail, type JobEvent, type Score, useApi, useSend } from "../api";
+import {
+  EVENTS,
+  explainPayFit,
+  formatDate,
+  formatPay,
+  formatTime,
+  PROVIDERS,
+  statusOptions,
+} from "../labels";
 import { ReadWithAi } from "../ReadWithAi";
 import { Fit, Posting, StatusSelect } from "./Jobs";
 import { TailoredCvs } from "./TailoredCvs";
@@ -105,6 +114,7 @@ export function Job() {
                 </Text>
               </Stack>
             </Card>
+            <ScoreHistory scores={job.scores} />
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 5 }}>
@@ -321,5 +331,64 @@ function EventBody({ jobId, event }: { jobId: number; event: JobEvent }) {
         />
       )}
     </Group>
+  );
+}
+
+const SOURCES = { scout: "Scout run", read: "Read with AI", import: "Old tracker", earlier: "" };
+
+function scoredBy(score: Score) {
+  if (!score.provider) return score.source === "import" ? "Old tracker" : "Not recorded";
+  return `${PROVIDERS[score.provider]}, ${score.model ?? "default model"}`;
+}
+
+// Every profile fit the job has had, newest first, to compare the AIs.
+function ScoreHistory({ scores }: { scores: Score[] }) {
+  if (!scores.length) return null;
+  return (
+    <Card withBorder>
+      <Stack gap="xs">
+        <Title order={4}>Profile fit history</Title>
+        <Table.ScrollContainer minWidth={560}>
+          <Table verticalSpacing="xs">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Fit</Table.Th>
+                <Table.Th>When</Table.Th>
+                <Table.Th>AI</Table.Th>
+                <Table.Th>Why</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {scores.toReversed().map((score) => (
+                <Table.Tr key={score.id}>
+                  <Table.Td>
+                    <Fit score={score.profile_fit} label="Profile fit" />
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+                      {score.source === "earlier" ? "Before history" : formatTime(score.scored_at)}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      {[SOURCES[score.source], score.prompt_name].filter(Boolean).join(", ")}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="sm">{scoredBy(score)}</Text>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="sm">{score.rationale}</Text>
+                    {score.details.Seniority && (
+                      <Text size="xs" c="dimmed">
+                        Level: {score.details.Seniority}. Missing: {score.details.Missing ?? "—"}
+                      </Text>
+                    )}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      </Stack>
+    </Card>
   );
 }

@@ -171,6 +171,11 @@ class Job(Base):
         cascade="all, delete-orphan",
         order_by="JobEvent.occurred_at, JobEvent.id",
     )
+    scores: Mapped[list[JobScore]] = relationship(
+        back_populates="job",
+        cascade="all, delete-orphan",
+        order_by="JobScore.scored_at, JobScore.id",
+    )
 
     @validates("url", "source_url")
     def _without_tracking(self, _column: str, url: str | None) -> str | None:
@@ -189,6 +194,28 @@ class JobEvent(Base):
     note: Mapped[str | None]
 
     job: Mapped[Job] = relationship(back_populates="events")
+
+
+class JobScore(Base):
+    """One profile fit given to a job, kept so that the AIs' scores can be compared. The job's
+    profile_fit is the latest of them."""
+
+    __tablename__ = "job_scores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    scored_at: Mapped[datetime] = mapped_column(default=now)
+    profile_fit: Mapped[int]
+    rationale: Mapped[str | None]
+    source: Mapped[str]  # "scout", "read", "import", or "earlier" for scores from before
+    provider: Mapped[str | None]  # claude or codex. None when it can't be told
+    model: Mapped[str | None]  # None means the provider's default model
+    prompt_name: Mapped[str | None]  # the criteria it was judged by, as named then
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    # Matched skills, Missing and Seniority, as in jobs.details
+    details: Mapped[dict] = mapped_column(default=dict)
+
+    job: Mapped[Job] = relationship(back_populates="scores")
 
 
 class Notification(Base):

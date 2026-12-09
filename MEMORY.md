@@ -31,7 +31,8 @@ install and data go in the git-ignored `private/MEMORY.md`.
   checked through the board's API.
 - Pay as an advertised range with its value in euros per year at the ECB's reference rates, and
   pay notes (issue 28), and two scores per job: **profile fit** from the AI and **pay fit** from
-  code, against the minimum and target pay on the Profile page (issue 45, 2026-12-09).
+  code, against the minimum and target pay on the Profile page (issue 45, 2026-12-09). Every
+  profile fit is kept with its AI, model and time, for comparing the AIs.
 - Docs in `docs/`, and these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
@@ -90,6 +91,18 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-09
+
+- **Profile fit history, to compare the AIs (added to pull request 48).** At the owner's request,
+  scores are a timestamped list of which AI scored a job and when. New table `job_scores`
+  (migration `c6e2f8a1d935`); `jobs.record_score` appends one entry per scoring (scout, read,
+  import) with provider, model (null = the CLI's default; its actual name isn't recorded yet),
+  prompt name, run and the judged details, and keeps `jobs.profile_fit` as the latest. Existing
+  scores became first entries, attributed to the job's latest successful read run when there is
+  one (a later scout re-score would be misattributed), else `import` or `earlier` with no AI. The
+  job page shows **Profile fit history**. Verified: ruff, mypy, Biome, `tsc` and 293 tests pass
+  (4 new, incl. the migration), and two checks on the migration's run choice each failed a test.
+  In the browser on a test copy: three entries (Claude opus, ChatGPT default, before history),
+  newest first. Open: no view comparing providers across jobs yet.
 
 - **Pay as a range, and profile fit split from pay fit (issues 28 and 45).** At the owner's
   request, following the decisions in both issues. Migration `b4d1c9e7a206`: `jobs.compensation`

@@ -56,6 +56,21 @@ class Event(BaseModel):
     note: str | None
 
 
+class Score(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    scored_at: datetime
+    profile_fit: int
+    rationale: str | None
+    source: str
+    provider: str | None
+    model: str | None
+    prompt_name: str | None
+    run_id: int | None
+    details: dict
+
+
 class JobDetail(JobSummary):
     contract_type: str | None
     posted_on: date | None
@@ -64,6 +79,7 @@ class JobDetail(JobSummary):
     details: dict
     notes: str
     events: list[Event]
+    scores: list[Score]  # oldest first; the last is the job's profile fit
     reading: bool = False  # a read run for it is queued or running
 
 

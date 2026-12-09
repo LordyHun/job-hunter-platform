@@ -61,6 +61,10 @@ Each job has two scores from 0 to 100, shown as badges ("?" when unknown):
   above your target, 0 below your minimum, and in between in a straight line. A job that doesn't
   publish pay has no pay fit, and the AI never estimates one.
 
+Every profile fit a job is given is kept: its page lists them under **Profile fit history**, with
+when, which AI and model, the criteria and the reasons, so you can compare how the AIs score the
+same job. Use **Read with AI** with another AI to add one. The badge shows the latest.
+
 The list goes by profile fit, best first, with equal ones by pay fit. **Hide pay below my minimum**
 leaves out jobs whose pay is published and below your minimum, and keeps those without published
 pay.

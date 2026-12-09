@@ -44,6 +44,20 @@ export type JobEvent = {
   note: string | null;
 };
 
+// One profile fit given to a job, by an AI or the old tracker.
+export type Score = {
+  id: number;
+  scored_at: string;
+  profile_fit: number;
+  rationale: string | null;
+  source: "scout" | "read" | "import" | "earlier";
+  provider: "claude" | "codex" | null;
+  model: string | null; // null is the provider's default
+  prompt_name: string | null;
+  run_id: number | null;
+  details: Record<string, string>;
+};
+
 export type JobDetail = Job & {
   contract_type: string | null;
   posted_on: string | null;
@@ -52,6 +66,7 @@ export type JobDetail = Job & {
   details: Record<string, string>;
   notes: string;
   events: JobEvent[];
+  scores: Score[]; // oldest first
   reading: boolean; // a read run for it is queued or running
 };
 
