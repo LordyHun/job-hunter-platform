@@ -1,11 +1,13 @@
 """The detailed profile, its use in scout prompts, and CVs tailored to jobs. All made up."""
 
+import copy
 import io
 import json
 import zipfile
 from datetime import UTC, datetime
 
 import pytest
+from cv_generator.profiles import assemble_profile_markdown
 from sqlalchemy import select
 
 from app import cv_profile, cv_render, tailoring
@@ -319,11 +321,17 @@ def test_choice_keeps_only_items_that_exist_and_may_be_used(profile):
         {"source": "job", "job_id": "acme-rockets", "id": "launch"},
         {"source": "candidate", "id": "uptime"},
     ]
-    # The launch highlight is on page 1, so it isn't repeated among the bullet points.
+    # The launch highlight is on page 1 too. Its position stays, and cv-gen leaves it out there.
     assert two == {
         "number": 2,
         "section_title": "Experience",
-        "jobs": [{"id": "acme-rockets", "bullet_points": ["mentor", "streams"]}],
+        "jobs": [
+            {
+                "id": "acme-rockets",
+                "bullet_points": ["mentor", "streams"],
+                "highlight_bullet_positions": {"launch": 1},
+            }
+        ],
     }
     assert three["section_title"] == "Earlier Experience"
     assert three["education_sections"] == ["degrees"]
@@ -337,6 +345,32 @@ def test_choice_keeps_only_items_that_exist_and_may_be_used(profile):
         tailoring.Choice.model_validate(choice(variant="poetry")), profile, "general"
     )
     assert "Unknown wording variant 'poetry': used the template's" in warnings
+
+
+def test_highlights_among_bullet_points_keep_their_places_when_page_one_shows_one(profile):
+    acme = copy.deepcopy(profile.jobs["acme-rockets"])
+    acme["highlights"].append({"id": "pager", "subtitle": "On call", "text": "Halved pages."})
+    profile.jobs["acme-rockets"] = acme
+    picked = choice()
+    picked["pages"][1]["jobs"][0] = {
+        "id": "acme-rockets",
+        "bullet_points": ["streams"],
+        "highlight_bullet_positions": [
+            {"id": "launch", "position": 1},
+            {"id": "pager", "position": 2},
+        ],
+    }
+
+    selection, _ = tailoring.clean_choice(
+        tailoring.Choice.model_validate(picked), profile, "general"
+    )
+    markdown = assemble_profile_markdown(cv_profile.resolve(profile, selection, False))
+
+    # Page 1 shows launch, so it is left out of the bullet points, and pager, placed after it,
+    # still comes before the bullet point.
+    acme_lines = {"- Halved pages.", "- Built event streams.", "- Shipped telemetry."}
+    bullets = [line for line in markdown.splitlines() if line in acme_lines]
+    assert bullets == ["- Halved pages.", "- Built event streams."]
 
 
 def test_tailoring_prompt_lists_items_but_no_contact_details(profile):

@@ -82,8 +82,9 @@ strongest first.
 - Each later page lists jobs, in the order you give, each with the bullet points you pick, \
 most relevant first. Keep every job that the base template has on that page, in the same \
 order, and pick 2 to 5 bullet points for recent jobs and 1 to 3 for older ones.
-- A job's highlight can also appear among its bullet points, at a position you give, unless \
-it is already on page 1.
+- A job's highlight can also appear among its bullet points, at a position you give. If \
+page 1 shows it, it is left out there and the other bullet points keep the order the \
+positions give, so the base template's positions can stay as they are.
 - Use only IDs listed below. Leave out what doesn't help with this posting.
 {compact_note}
 Target the candidate's own preferences:
@@ -201,7 +202,6 @@ def clean_choice(
 
     chosen = {page.number: page for page in choice.pages}
     pages: list[dict[str, Any]] = []
-    on_page_one: set[tuple[str, str]] = set()
     compact = cv_profile.is_compact(profile, base)
     for base_page in base.get("pages", []):
         number = base_page.get("number")
@@ -216,9 +216,9 @@ def clean_choice(
             pages.append(base_page)
             continue
         if number == 1:
-            page["highlights"] = _page_one(picked, profile, jobs, on_page_one, warnings)
+            page["highlights"] = _page_one(picked, profile, jobs, warnings)
         else:
-            page["jobs"] = _later_page(picked, jobs, on_page_one, warnings)
+            page["jobs"] = _later_page(picked, jobs, warnings)
         pages.append(page)
     selection = {"role": base.get("role", template), "variant": variant, "pages": pages}
     cv_profile.resolve(profile, selection, with_contact=False)  # raises ProfileProblem
@@ -229,7 +229,6 @@ def _page_one(
     picked: ChosenPage,
     profile: Profile,
     jobs: dict[str, dict[str, Any]],
-    on_page_one: set[tuple[str, str]],
     warnings: list[str],
 ) -> list[dict[str, Any]]:
     candidate_ids = {h.get("id") for h in profile.candidate.get("highlights", [])}
@@ -239,7 +238,6 @@ def _page_one(
             highlights.append({"source": "candidate", "id": h.id})
         elif h.job_id in jobs and _has(jobs[h.job_id], "highlights", h.id):
             highlights.append({"source": "job", "job_id": h.job_id, "id": h.id})
-            on_page_one.add((h.job_id, h.id))
         else:
             warnings.append(f"Left out unknown highlight {h.job_id}/{h.id}")
     return highlights
@@ -248,7 +246,6 @@ def _page_one(
 def _later_page(
     picked: ChosenPage,
     jobs: dict[str, dict[str, Any]],
-    on_page_one: set[tuple[str, str]],
     warnings: list[str],
 ) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
@@ -261,10 +258,12 @@ def _later_page(
         ]
         if len(bullets) < len(j.bullet_points):
             warnings.append(f"Left out unknown bullet points of {j.id!r}")
+        # Highlights that page 1 shows stay in: cv-gen places them before leaving them out, so
+        # the other bullet points keep the order their positions give.
         positions = {
             p.id: max(p.position, 1)
             for p in j.highlight_bullet_positions
-            if _has(jobs[j.id], "highlights", p.id) and (j.id, p.id) not in on_page_one
+            if _has(jobs[j.id], "highlights", p.id)
         }
         entry: dict[str, Any] = {"id": j.id, "bullet_points": bullets}
         if positions:
