@@ -34,7 +34,11 @@ export const NOTIFICATION_KINDS = {
 
 export const PROVIDERS = { claude: "Claude", codex: "ChatGPT (Codex)" };
 
-const LIMITS: Record<number, string> = { 10080: "weekly limit", 43200: "monthly limit" };
+const LIMITS: Record<number, string> = {
+  300: "5-hour limit",
+  10080: "weekly limit",
+  43200: "monthly limit",
+};
 export const limitName = (minutes: number | null) => LIMITS[minutes ?? 0] ?? "plan limit";
 
 export const statusOptions = Object.entries(STATUSES).map(([value, label]) => ({ value, label }));

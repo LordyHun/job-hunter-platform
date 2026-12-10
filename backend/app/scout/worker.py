@@ -15,7 +15,7 @@ from app.models import Run, Schedule, TailoredCv, User, now
 from app.reading import read_job
 from app.scout.prompt_builder import build_prompt, remember_sent
 from app.scout.results import save_results
-from app.scout.runners import claude, codex
+from app.scout.runners import RunnerError, claude, codex, keep_answer
 from app.scout.schedule import ACTIVE, POSTING_CHECK, READ, TAILOR, WEBSITE, new_run, next_run
 from app.sources.posting_check import check_postings
 from app.tailoring import tailor
@@ -55,8 +55,10 @@ def queue_daily_checks(db: Session) -> None:
 
 
 def plan_usage(provider: str) -> dict | None:
+    """ChatGPT's, which can be asked for at any time. Claude reports its usage only with an
+    answer, so a Claude run keeps none from before and its answer's afterwards (keep_answer)."""
     if provider != "codex":
-        return None  # `claude setup-token` logins aren't allowed to read their plan's limits
+        return None
     try:
         return codex.plan_usage()
     except Exception as e:  # never worth failing a run for
@@ -80,9 +82,9 @@ def ask_ai(db: Session, run: Run) -> None:
     run.prompt_text = brief.text
     run.usage_before = plan_usage(run.provider)
     db.commit()
-    run.raw_output = RUNNERS[run.provider](brief.text, run.model)
+    answer = keep_answer(run, RUNNERS[run.provider](brief.text, run.model))
     db.commit()
-    save_results(db, run, run.raw_output, brief.postings, brief.rechecks)
+    save_results(db, run, answer, brief.postings, brief.rechecks)
     remember_sent(db, run, brief.postings)
 
 
@@ -138,7 +140,9 @@ def execute(db: Session, run: Run) -> None:
         log.exception("Run %s failed", run.id)
         db.rollback()
         run.status, run.error = "failed", str(e)[:2000]
-    run.usage_after = plan_usage(run.provider)
+        if isinstance(e, RunnerError) and e.usage:
+            run.usage_after = e.usage
+    run.usage_after = plan_usage(run.provider) or run.usage_after
     run.finished_at = now()
     db.commit()
     log.info("Run %s %s: %s new jobs", run.id, run.status, run.jobs_new)

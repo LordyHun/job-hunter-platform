@@ -19,7 +19,7 @@ from app import cv_profile
 from app.cv_profile import Profile, ProfileProblem
 from app.models import Job, Run, TailoredCv
 from app.scout.prompt_builder import _lines
-from app.scout.runners import claude, codex
+from app.scout.runners import claude, codex, keep_answer
 from app.sources import plain_text, web_link
 from app.sources.posting_check import UnsafeUrl, fetch_public_page
 
@@ -302,10 +302,11 @@ def tailor(db: Session, run: Run, cv: TailoredCv) -> None:
         cv.posting_text = posting_text(db.get_one(Job, cv.job_id))
     run.prompt_text = build_prompt(profile, run.user.profile, cv.template, cv.posting_text)
     db.commit()
-    run.raw_output = RUNNERS[run.provider](run.prompt_text, run.model, SCHEMA, web=False)
+    answer = RUNNERS[run.provider](run.prompt_text, run.model, SCHEMA, web=False)
+    keep_answer(run, answer)
     db.commit()
     try:
-        choice = Choice.model_validate_json(run.raw_output)
+        choice = Choice.model_validate_json(answer.text)
     except ValidationError as e:
         raise ValueError(f"The AI's answer wasn't a valid choice: {e.errors()[0]['msg']}") from e
     cv.selection, cv.warnings = clean_choice(choice, profile, cv.template)

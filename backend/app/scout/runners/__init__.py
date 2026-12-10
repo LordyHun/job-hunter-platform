@@ -5,12 +5,34 @@ import signal
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.models import Run
 
 TIMEOUT_SECONDS = 45 * 60
 
 
+@dataclass
+class Answer:
+    text: str
+    model: str | None = None  # the model the tool used, when it says
+    usage: dict | None = None  # how much of the plan's limit is used afterwards, when it says
+
+
 class RunnerError(Exception):
-    pass
+    def __init__(self, message: str, usage: dict | None = None) -> None:
+        super().__init__(message)
+        self.usage = usage  # what a failed run had used, when the tool said
+
+
+def keep_answer(run: Run, answer: Answer) -> str:
+    """Saves the answer on its run, with the model and usage the tool reported."""
+    run.raw_output = answer.text
+    run.model = answer.model or run.model
+    run.usage_after = answer.usage or run.usage_after
+    return answer.text
 
 
 @contextmanager

@@ -16,6 +16,7 @@ export function RunScout() {
   const scout = runs.find((run) => run.provider in PROVIDERS && !isActive(run));
   const check = runs.find((run) => run.provider === "posting check" && !isActive(run));
   const usage = scout?.usage_after;
+  const short = usage?.short_limit;
 
   // Shows what changed as soon as a run finishes, including one that read a single job.
   const anyActive = allRuns.some(isActive);
@@ -82,6 +83,8 @@ export function RunScout() {
             ` ${PROVIDERS[scout.provider as keyof typeof PROVIDERS]} ${limitName(
               usage.window_minutes,
             )}: ${usage.used_percent}% used, resets ${formatDate(usage.resets_at)}.`}
+          {short &&
+            ` ${limitName(short.window_minutes)}: ${short.used_percent}% used, resets ${formatTime(short.resets_at)}.`}
         </Text>
       )}
       {!active && check && (

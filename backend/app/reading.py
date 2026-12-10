@@ -21,7 +21,7 @@ from app.jobs import add_event, find_job, new_job, record_score
 from app.models import Job, Run, now
 from app.pay import PayAnswer, job_pay, set_pay, set_pay_text
 from app.scout.prompt_builder import _lines
-from app.scout.runners import claude, codex
+from app.scout.runners import claude, codex, keep_answer
 from app.sources.blocked_sites import BLOCKED_DOMAINS
 from app.sources.posting_reader import ReadPosting, read_posting
 
@@ -138,10 +138,11 @@ def read_job(db: Session, run: Run) -> None:
         problems = []  # the saved posting is read instead, so the link didn't matter
     run.prompt_text = build_prompt(db, run, job, read, url, text)
     db.commit()
-    run.raw_output = RUNNERS[run.provider](run.prompt_text, run.model, SCHEMA, web=not text)
+    answer = RUNNERS[run.provider](run.prompt_text, run.model, SCHEMA, web=not text)
+    keep_answer(run, answer)
     db.commit()
     try:
-        reading = JobReading.model_validate_json(run.raw_output)
+        reading = JobReading.model_validate_json(answer.text)
     except ValidationError as e:
         raise ValueError(f"The AI's answer wasn't a valid reading: {e.errors()[0]['msg']}") from e
 

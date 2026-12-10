@@ -14,6 +14,7 @@ from app.jobs import new_job
 from app.models import Job, Notification, Run, TailoredCv
 from app.scout import worker
 from app.scout.prompt_builder import _share_out, build_prompt
+from app.scout.runners import Answer
 from app.scout.schedule import TAILOR, new_run
 from app.sources import Posting, posting_check
 
@@ -420,7 +421,7 @@ def test_tailor_cv_from_button_to_pdf(client, db, user, profile, job, monkeypatc
 
     def fake_ai(prompt, model, schema, web):
         calls.append((prompt, web, schema))
-        return json.dumps(choice())
+        return Answer(json.dumps(choice()))
 
     monkeypatch.setitem(tailoring.RUNNERS, "codex", fake_ai)
     monkeypatch.setattr(worker, "plan_usage", lambda provider: None)
@@ -487,7 +488,8 @@ def test_tailor_cv_from_button_to_pdf(client, db, user, profile, job, monkeypatc
 
 def test_tailoring_uses_the_saved_posting_and_fails_clearly(db, user, profile, job, monkeypatch):
     monkeypatch.setattr(worker, "plan_usage", lambda provider: None)
-    monkeypatch.setitem(tailoring.RUNNERS, "claude", lambda prompt, model, schema, web: "not json")
+    not_json = Answer("not json")
+    monkeypatch.setitem(tailoring.RUNNERS, "claude", lambda prompt, model, schema, web: not_json)
     job.posting_text = "We need a Python engineer who knows Kafka. " * 10
     run = Run(user_id=user.id, provider="claude", trigger=TAILOR)
     db.add(run)

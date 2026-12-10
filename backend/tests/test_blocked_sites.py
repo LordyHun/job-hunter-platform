@@ -7,7 +7,7 @@ import pytest
 from app.jobs import new_job
 from app.models import Run
 from app.scout import worker
-from app.scout.runners import claude
+from app.scout.runners import Answer, claude
 from app.scout.schedule import POSTING_CHECK, new_run
 from app.sources import posting_check
 from app.sources.blocked_sites import is_blocked
@@ -86,7 +86,7 @@ def test_the_ai_is_not_asked_to_open_blocked_links(db, user, schedule, monkeypat
     db.add(new_job(user.id, "Acme", "Baker", LINKEDIN, source="test", details={}))
     db.add(new_job(user.id, "Acme", "Chef", "https://acme.test/1", source="test", details={}))
     answer = json.dumps({"summary": "Done", "jobs": [], "rechecks": []})
-    monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: answer)
+    monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: Answer(answer))
     run = new_run(schedule, "manual")
     db.add(run)
     db.commit()
@@ -102,7 +102,7 @@ def test_claude_is_denied_fetching_blocked_sites(monkeypatch):
 
     def run_tool(args, *_):
         used.extend(args)
-        answer = json.dumps({"structured_output": {}})
+        answer = json.dumps({"type": "result", "structured_output": {}})
         return subprocess.CompletedProcess(args, 0, stdout=answer, stderr="")
 
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-token")

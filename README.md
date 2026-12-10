@@ -69,9 +69,10 @@ is running:
 docker compose exec worker codex login -c 'cli_auth_credentials_store="file"' --device-auth
 ```
 
-Scouts count towards your normal plan limits. For ChatGPT, the Runs page shows how much of the limit
-was used before and after each run. Both logins are for your own searches only, so the app
-allows one user until it supports API keys.
+Scouts count towards your normal plan limits. The Runs page shows how much of the limit was used:
+before and after each run for ChatGPT, and after each run for Claude, which only reports it with an
+answer. Both logins are for your own searches only, so the app allows one user until it supports
+API keys.
 
 ## Import an old tracker
 

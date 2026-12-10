@@ -9,7 +9,7 @@ from app import notifications
 from app.jobs import new_job
 from app.models import Notification, Run, now
 from app.scout import worker
-from app.scout.runners import RunnerError
+from app.scout.runners import Answer, RunnerError
 from app.scout.schedule import new_run
 from app.sources import posting_check
 from tests.conftest import make_user
@@ -44,10 +44,10 @@ def scout(db, schedule, monkeypatch):
     """Runs the schedule once, with a fake AI that answers with these jobs or fails."""
 
     def run(*jobs: dict, error: str | None = None, usage: dict | None = None) -> Run:
-        def ai(prompt: str, model: str | None) -> str:
+        def ai(prompt: str, model: str | None) -> Answer:
             if error:
                 raise RunnerError(error)
-            return json.dumps({"summary": "Done", "jobs": jobs, "rechecks": []})
+            return Answer(json.dumps({"summary": "Done", "jobs": jobs, "rechecks": []}))
 
         monkeypatch.setitem(worker.RUNNERS, schedule.provider, ai)
         monkeypatch.setattr(worker, "plan_usage", lambda provider: usage)

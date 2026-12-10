@@ -91,11 +91,14 @@ export type Schedule = {
   next_run_at: string | null;
 };
 
-export type PlanUsage = {
+export type PlanLimit = {
   used_percent: number;
   window_minutes: number | null;
   resets_at: string | null;
 };
+
+// The plan's longest limit, and Claude's five-hour one next to it.
+export type PlanUsage = PlanLimit & { short_limit?: PlanLimit };
 
 export type Run = {
   id: number;

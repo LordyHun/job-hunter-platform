@@ -14,7 +14,7 @@ import {
 import { Link, useSearchParams } from "react-router";
 
 import { type Prompt, type RunDetail, useApi, useRuns } from "../api";
-import { EVENTS, formatTime, PROVIDERS } from "../labels";
+import { EVENTS, formatTime, limitName, PROVIDERS } from "../labels";
 
 const COLORS = { queued: "gray", running: "blue", succeeded: "green", failed: "red" };
 
@@ -72,9 +72,19 @@ export function Runs() {
                 <Table.Td>{run.jobs_updated}</Table.Td>
                 <Table.Td>{run.jobs_removed}</Table.Td>
                 <Table.Td>
-                  {run.usage_before &&
-                    run.usage_after &&
-                    `${run.usage_before.used_percent}% → ${run.usage_after.used_percent}%`}
+                  {/* Claude only reports its usage with an answer, so its runs have no before. */}
+                  {run.usage_after && (
+                    <>
+                      {run.usage_before && `${run.usage_before.used_percent}% → `}
+                      {run.usage_after.used_percent}%
+                      {run.usage_after.short_limit && (
+                        <Text size="xs" c="dimmed">
+                          {limitName(run.usage_after.short_limit.window_minutes)}:{" "}
+                          {run.usage_after.short_limit.used_percent}%
+                        </Text>
+                      )}
+                    </>
+                  )}
                 </Table.Td>
               </Table.Tr>
             ))}
