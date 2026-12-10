@@ -98,7 +98,17 @@ Newest first.
 
 ### 2026-12-10
 
-- **Claude's plan usage and model on its runs.** The owner saw no usage on Claude runs. The worker
+- **Rule: delete a branch once its pull request is merged.** At the owner's request, added to
+  `AGENTS.md`'s rules: on GitHub and locally, unless another worktree still has it checked out.
+  Applied to pull request 55's branch. Branches merged before the rule are still there (12 on
+  GitHub, 17 locally). GitHub's "Automatically delete head branches" setting is off and was left
+  alone.
+
+- **Pull request 55 merged and deployed.** Both CI checks passed; merged as `e3c6f59` with the same
+  files as `acf0e50`. On the deployed worker, `claude.run` with Haiku and no tools returned the
+  answer, `claude-haiku-5-5` and both limits from the real CLI.
+
+- **Claude's plan usage and model on its runs (pull request 55).** The owner saw no usage on Claude runs. The worker
   never asked, on the belief that `claude setup-token` logins can't read their limits. That was
   wrong: the CLI reports them in its streamed output. The Claude runner now uses
   `--output-format stream-json --verbose` and keeps three messages: `system`/`init` (the full
