@@ -30,6 +30,9 @@ the Claude and Codex command-line tools on the owner's own subscriptions. Start 
   User-Agent or a client name.
 - **Schema changes need a new Alembic migration.** Never edit one that has been applied.
 - **Commit and push only when asked.**
+- **Delete a branch once its pull request is merged,** on GitHub and locally:
+  `git push origin --delete <branch>`, then `git branch -d <branch>`. Keep it only while another
+  worktree has it checked out, and delete it once that worktree is gone.
 
 ## Commands
 
