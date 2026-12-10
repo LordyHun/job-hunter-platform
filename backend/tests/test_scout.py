@@ -1,4 +1,5 @@
 import json
+import subprocess
 import time
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -8,11 +9,11 @@ from sqlalchemy import func, select
 
 from app import reading, tailoring
 from app.jobs import add_event, new_job
-from app.models import Company, Job, Run, now
+from app.models import Company, Job, Notification, Run, now
 from app.pay import set_pay_text
 from app.scout import prompt_builder, worker
 from app.scout.results import SCHEMA
-from app.scout.runners import codex
+from app.scout.runners import Answer, claude, codex
 from app.scout.schedule import POSTING_CHECK, new_run, next_run
 from app.sources import Posting, posting_check
 
@@ -52,7 +53,7 @@ def scout(db, schedule, monkeypatch):
 
     def run(*jobs: dict, rechecks=()) -> Run:
         answer = json.dumps({"summary": "Done", "jobs": jobs, "rechecks": rechecks})
-        monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: answer)
+        monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: Answer(answer))
         row = new_run(schedule, "manual")
         db.add(row)
         db.commit()
@@ -241,7 +242,7 @@ def test_daily_check_is_queued_once(db, user):
 
 
 def test_failed_run_is_recorded(db, schedule, monkeypatch):
-    monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: "not json")
+    monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: Answer("not json"))
     run = new_run(schedule, "manual")
     db.add(run)
     db.commit()
@@ -261,7 +262,7 @@ def test_records_plan_usage_but_never_fails_for_it(db, schedule, monkeypatch):
     answers = iter(replies)
     monkeypatch.setattr(codex, "plan_usage", lambda: codex._longest_limit(next(answers)))
     answer = json.dumps({"summary": "Done", "jobs": [], "rechecks": []})
-    monkeypatch.setitem(worker.RUNNERS, "codex", lambda prompt, model: answer)
+    monkeypatch.setitem(worker.RUNNERS, "codex", lambda prompt, model: Answer(answer))
     schedule.provider = "codex"
     run = new_run(schedule, "manual")
     db.add(run)
@@ -273,6 +274,133 @@ def test_records_plan_usage_but_never_fails_for_it(db, schedule, monkeypatch):
         "window_minutes": 10080,
         "resets_at": "2026-01-01T00:00:00+00:00",
     }
+
+
+def claude_stream(*messages: dict) -> str:
+    """What `claude --print --output-format stream-json --verbose` writes, shortened."""
+    return "\n".join(json.dumps(m) for m in messages) + "\n"
+
+
+def claude_limits(five_hour: float, seven_day: float, status: str = "allowed") -> dict:
+    return {
+        "type": "rate_limit_event",
+        "rate_limit_info": {
+            "status": status,
+            "rateLimitType": "five_hour",
+            "unifiedWindows": {
+                "five_hour": {"utilization": five_hour, "resetsAt": 1796902800, "status": status},
+                "seven_day": {"utilization": seven_day, "resetsAt": 1797123600, "status": status},
+            },
+        },
+    }
+
+
+@pytest.fixture
+def claude_says(monkeypatch):
+    """The Claude CLI writes these lines, instead of running."""
+    sent = []
+
+    def set_stream(stdout: str, returncode: int = 0) -> list:
+        def run_tool(args, prompt, folder, env):
+            sent.append(args)
+            return subprocess.CompletedProcess(args, returncode, stdout=stdout, stderr="")
+
+        monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "test-token")
+        monkeypatch.setattr(claude, "run_tool", run_tool)
+        monkeypatch.setitem(worker.RUNNERS, "claude", claude.run)
+        return sent
+
+    return set_stream
+
+
+INIT = {"type": "system", "subtype": "init", "model": "claude-opus-5-5", "tools": []}
+
+
+def test_claude_runs_keep_the_model_and_plan_usage_claude_reports(db, schedule, claude_says):
+    answer = {"summary": "Done", "jobs": [found()], "rechecks": []}
+    sent = claude_says(
+        claude_stream(
+            INIT,
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "…"}]}},
+            claude_limits(0.05, 0.3),
+            claude_limits(0.07, 0.314),  # the latest counts
+            {"type": "result", "is_error": False, "structured_output": answer},
+        )
+    )
+    schedule.model = "opus"
+    run = new_run(schedule, "manual")
+    db.add(run)
+    db.commit()
+    worker.execute(db, run)
+    assert run.status == "succeeded", run.error
+    assert sent[0][sent[0].index("--output-format") + 1] == "stream-json"
+    assert json.loads(run.raw_output or "") == answer
+    assert run.model == "claude-opus-5-5"  # not just "opus"
+    assert run.usage_before is None  # Claude can't be asked before it answers
+    assert run.usage_after == {
+        "used_percent": 31,
+        "window_minutes": 10080,
+        "resets_at": "2026-12-13T01:00:00+00:00",
+        "short_limit": {
+            "used_percent": 7,
+            "window_minutes": 300,
+            "resets_at": "2026-12-10T11:40:00+00:00",
+        },
+    }
+    score = db.scalars(select(Job)).one().scores[0]
+    assert (score.provider, score.model) == ("claude", "claude-opus-5-5")
+
+
+def test_a_claude_run_that_hits_the_limit_keeps_its_usage(db, user, schedule, claude_says):
+    claude_says(
+        claude_stream(
+            INIT,
+            claude_limits(1.0, 0.82, status="rejected"),
+            {"type": "result", "is_error": True, "result": "Claude usage limit reached"},
+        ),
+        returncode=1,
+    )
+    run = new_run(schedule, "manual")
+    db.add(run)
+    db.commit()
+    worker.execute(db, run)
+    assert (run.status, run.error) == ("failed", "Claude usage limit reached")
+    usage = run.usage_after or {}
+    assert (usage["used_percent"], usage["short_limit"]["used_percent"]) == (82, 100)
+    told = db.scalars(select(Notification).where(Notification.kind == "plan_limit")).one()
+    assert told.title == "82% of the Claude plan's limit is used"
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        None,
+        "allowed",
+        {"status": "allowed"},
+        {"unifiedWindows": None},
+        {"unifiedWindows": {"five_hour": {"utilization": "lots", "resetsAt": 1796902800}}},
+        {"unifiedWindows": {"seven_day": {"utilization": 0.3}}},
+        {"unifiedWindows": {"seven_day": {"utilization": float("nan"), "resetsAt": 1}}},
+        {"unifiedWindows": {"overage": {"utilization": 0.3, "resetsAt": 1796902800}}},
+    ],
+)
+def test_unexpected_claude_usage_is_left_out(info):
+    assert claude.plan_usage(info) is None
+
+
+def test_claude_usage_with_one_limit_has_no_short_limit():
+    one = {"unifiedWindows": {"five_hour": {"utilization": 0.5, "resetsAt": 1796902800}}}
+    assert claude.plan_usage(one) == {
+        "used_percent": 50,
+        "window_minutes": 300,
+        "resets_at": "2026-12-10T11:40:00+00:00",
+    }
+
+
+def test_claude_without_a_result_fails_with_what_it_wrote(claude_says):
+    claude_says(claude_stream(INIT) + "Something went wrong\n", returncode=1)
+    with pytest.raises(claude.RunnerError, match="Something went wrong"):
+        claude.run("prompt", None)
 
 
 def test_schedule_queues_one_run_after_downtime(db, schedule):
@@ -429,7 +557,7 @@ def test_postings_are_remembered_only_when_the_run_succeeds(db, user, schedule, 
     db.commit()
 
     def run(answer: str) -> Run:
-        monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: answer)
+        monkeypatch.setitem(worker.RUNNERS, "claude", lambda prompt, model: Answer(answer))
         row = new_run(schedule, "manual")
         db.add(row)
         db.commit()

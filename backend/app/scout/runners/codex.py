@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import IO, cast
 
 from app.scout.results import SCHEMA
-from app.scout.runners import RunnerError, failure, run_tool, start_tool
+from app.scout.runners import Answer, RunnerError, failure, run_tool, start_tool
 
 # Everything except web search, which is switched on separately.
 DISABLED = [
@@ -15,7 +15,7 @@ DISABLED = [
 ]  # fmt: skip
 
 
-def run(prompt: str, model: str | None, schema: str = SCHEMA, web: bool = True) -> str:
+def run(prompt: str, model: str | None, schema: str = SCHEMA, web: bool = True) -> Answer:
     """Without `web`, ChatGPT has no tools at all."""
     if not Path(os.environ["CODEX_HOME"], "auth.json").exists():
         raise RunnerError("ChatGPT is not logged in: see 'Log in to the AI tools' in README.md")
@@ -41,7 +41,7 @@ def run(prompt: str, model: str | None, schema: str = SCHEMA, web: bool = True) 
         result = run_tool([*args, "-"], prompt, folder, env)
         if result.returncode != 0 or not answer.exists():
             raise failure(result)
-        return answer.read_text()
+        return Answer(answer.read_text())  # its usage is asked for separately: plan_usage
 
 
 def plan_usage() -> dict:

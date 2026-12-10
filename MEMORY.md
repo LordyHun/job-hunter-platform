@@ -4,7 +4,7 @@ Shared memory for agents working on this repository: where the project stands, t
 it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
 install and data go in the git-ignored `private/MEMORY.md`.
 
-## Current state (2026-12-09)
+## Current state (2026-12-10)
 
 **Built**
 
@@ -20,12 +20,13 @@ install and data go in the git-ignored `private/MEMORY.md`.
   Two failed checks remove a posting, one open result reopens it, and the user can mark a posting
   removed or open by hand.
 - A timeline per job, application status from the timeline, duplicate detection, import of the old
-  Excel tracker, and ChatGPT plan usage on each run.
+  Excel tracker, and plan usage on each run: ChatGPT's before and after, Claude's weekly and
+  5-hour limits after, read from its streamed answer, with the full name of the model it used.
 - A detailed profile in cv-gen's structure, imported and exported as cv-gen files, sent to the
   scout without contact details, and **Tailor CV** on a job's page, which picks prepared items
   and makes a PDF through cv-gen (2026-12-07, pull request 44).
-- Notifications in the app, with read tracking: failed runs, new jobs, a ChatGPT plan limit 80%
-  used, and follow-up dates. Docker's logs are limited to 50 MB per container.
+- Notifications in the app, with read tracking: failed runs, new jobs, a plan limit 80% used,
+  and follow-up dates. Docker's logs are limited to 50 MB per container.
 - Jobs from a link alone, and **Read with AI** on any job (issue 46, 2026-12-08): the posting is
   read without AI where its board or page allows, then an AI pulls out its facts with quotes and
   scores it. Embedded Ashby and Greenhouse boards (`?ashby_jid=`, `?gh_jid=`) are found and
@@ -42,7 +43,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 219 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 360 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -53,8 +54,8 @@ on it changes.
 
 - Running on the Raspberry Pi, including a reboot there, and the Claude CLI on the Pi's memory page
   size.
-- A real Claude run: no Claude token is set up yet. Claude's plan limits can't be read with
-  `claude setup-token` logins.
+- A Claude scout run with the streamed output (2026-12-10): its reading was only tried on a short
+  real answer, not on a run with web searches.
 - Whether the AIs stay off the blocked sites. Claude's deny rules were written from its docs and
   have only been tested as command-line arguments.
 - The work-log Stop hook has only been pipe-tested. It loads in Claude Code sessions started after
@@ -94,6 +95,28 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-10
+
+- **Claude's plan usage and model on its runs.** The owner saw no usage on Claude runs. The worker
+  never asked, on the belief that `claude setup-token` logins can't read their limits. That was
+  wrong: the CLI reports them in its streamed output. The Claude runner now uses
+  `--output-format stream-json --verbose` and keeps three messages: `system`/`init` (the full
+  model name, which replaces `runs.model`, so profile fit history names it), the last
+  `rate_limit_event` (its `unifiedWindows`, `utilization` a share from 0 to 1), and the `result`.
+  The weekly window becomes `usage_after` in the usual format, with the 5-hour one in
+  `short_limit`. Claude can't be asked before a run, so its runs have no `usage_before`. A failed
+  answer keeps its usage through `RunnerError.usage`, so a run stopped by the limit shows it and
+  the 80% notification works for Claude too. Runners now return an `Answer` (text, model, usage),
+  saved by `runners.keep_answer`. The Runs page shows "31%" with "5-hour limit: 7%" under it, and
+  the scout line on the Jobs page names both. No migration. Verified: ruff, mypy, Biome, `tsc`
+  and 360 tests pass (12 new), and seven checks each undid one piece (last report, model, the
+  worker's overwrite, a failed run's usage, the ×100, the short limit, the output format) and saw
+  a test fail. The parser read a real stream captured from the pinned CLI (2.1.336). In the
+  browser on a test copy with made-up runs: the Runs column, the scout line and "Claude,
+  claude-opus-5-5" in a job's history. Not tried: a whole Claude scout run with web searches.
+  Open: the 5-hour limit doesn't notify, and ChatGPT's short limit, where a plan has one, isn't
+  shown.
 
 ### 2026-12-09
 

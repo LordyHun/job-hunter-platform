@@ -382,10 +382,11 @@ merge two different jobs.
 ## Plan limits
 
 Scout runs count towards your normal Claude or ChatGPT limits. For ChatGPT, the app reads the limit
-before and after each run without using any of it. The Runs page shows the change under "Limit
-used", and the Jobs page shows the latest figure under the run buttons. When a plan has both a short
-limit and a weekly or monthly one, the longer one is shown. Claude logins made with
-`claude setup-token` aren't allowed to read their limits, so Claude runs show none.
+before and after each run without using any of it, and the Runs page shows the change under "Limit
+used". Claude only reports its limits along with an answer, so a Claude run shows the figure after
+it, with its 5-hour limit underneath. The Jobs page shows the latest figures under the run buttons.
+When a plan has both a short limit and a weekly or monthly one, the longer one counts. A Claude run
+also keeps the full name of the model that answered, which the job's profile fit history shows.
 
 ## Notifications
 
@@ -396,7 +397,7 @@ is sent anywhere else.
 |---|---|
 | Run failed | A scout run or posting check fails, with its error. For example, an AI tool that isn't logged in, a time limit, or a restart that cut the run off |
 | New jobs | A scout run finds new jobs. It lists the three best fits |
-| Plan limit | After a ChatGPT run, 80% or more of the plan's limit is used. Once until the limit resets |
+| Plan limit | After a run, 80% or more of the plan's weekly or monthly limit is used. Once until the limit resets |
 | Job read | A job added from a link, or read again with **Read with AI**, has been read and scored |
 | Follow-up | A job's follow-up date arrives, in your timezone. Once for each job and date, so changing the date brings a new one. Not for jobs you were rejected from, withdrew from or aren't proceeding with |
 

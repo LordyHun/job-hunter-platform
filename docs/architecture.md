@@ -162,12 +162,12 @@ flowchart TD
     kind -- "posting check" --> summary["Summary of the outcomes,<br/>for example Still open: 40. Removed: 2."]
     kind -- "claude or codex" --> prompt["build_prompt"]
     prompt --> before["usage_before, ChatGPT only"]
-    before --> ai["Run the CLI, store raw_output"]
+    before --> ai["Run the CLI, store raw_output,<br/>and Claude's model and usage_after"]
     ai --> save["save_results"]
     summary --> ok["status succeeded"]
     save --> ok
     check & prompt & ai & save -. "any error" .-> failed["roll back, status failed,<br/>error text kept"]
-    ok --> after["usage_after, finished_at"]
+    ok --> after["usage_after for ChatGPT, finished_at"]
     failed --> after
     after --> notify["Notifications for the run"]
 ```
@@ -305,7 +305,7 @@ erDiagram
         int schedule_id FK "null if run by hand"
         int prompt_id FK "null for posting checks"
         text provider
-        text model
+        text model "Claude's answer replaces it with the full name"
         text trigger
         text status
         timestamptz created_at
@@ -406,7 +406,7 @@ erDiagram
         text rationale
         text source "scout, read, import or earlier"
         text provider "claude, codex or null"
-        text model "null for the default"
+        text model "Claude's full name, or null for ChatGPT's default"
         text prompt_name
         int run_id FK
         jsonb details
@@ -556,18 +556,23 @@ replacing the whole object.
 
 ### `runs.usage_before` and `runs.usage_after`
 
-How much of the ChatGPT plan's longest limit was used. Null for Claude, for posting checks, and when
-the limit couldn't be read.
+How much of the plan's longest limit was used. Claude runs have only `usage_after`, from the
+answer, with the 5-hour limit in `short_limit`. Null for posting checks and when the limit couldn't
+be read.
 
 ```json
-{ "used_percent": 12, "window_minutes": 10080, "resets_at": "2026-12-12T09:00:00+00:00" }
+{
+  "used_percent": 31, "window_minutes": 10080, "resets_at": "2026-12-12T09:00:00+00:00",
+  "short_limit": { "used_percent": 7, "window_minutes": 300, "resets_at": "2026-12-10T11:40:00+00:00" }
+}
 ```
 
 | Field | Meaning |
 |---|---|
 | `used_percent` | Share of the limit used, 0 to 100 |
-| `window_minutes` | Length of the limit's period. 10080 is a week, 43200 a month |
+| `window_minutes` | Length of the limit's period. 300 is 5 hours, 10080 a week, 43200 a month |
 | `resets_at` | When the limit resets, ISO 8601 in UTC, or null |
+| `short_limit` | Claude only: its 5-hour limit, with the same fields |
 
 ### The prompt (`runs.prompt_text`)
 
@@ -727,8 +732,9 @@ company or title that differs from the saved one is a warning in the run's `erro
 Every profile fit is kept in `job_scores`, through `jobs.record_score`, which also sets
 `jobs.profile_fit` and `profile_fit_rationale` to the latest. A scout run adds one for each job it
 returns (source `scout`), a read run one for its job (`read`), and the tracker import one for a
-row with a fit score (`import`). Each records the run's provider, its model (null for the CLI's
-default, whose actual name isn't recorded yet), the prompt's name at the time, the run and the
+row with a fit score (`import`). Each records the run's provider, its model (Claude's full model
+name, as its answer reports it; for ChatGPT the name asked for, or null for the CLI's default), the
+prompt's name at the time, the run and the
 `Matched skills`, `Missing` and `Seniority` it gave. Migration `c6e2f8a1d935` made each job's
 existing score its first entry: from the job's latest successful read run when it has one, else
 `import` for the old tracker's jobs and `earlier`, with no AI, for the rest. Job pages list them
@@ -797,6 +803,24 @@ The answer's `result.rateLimits` has a `primary` and a `secondary` limit, each w
 `usage_*` object above. Input stays open until the answer arrives, because Codex stops without
 answering if it is closed. The whole call is killed after 30 seconds.
 
+### Reading Claude's limits
+
+A `claude setup-token` login can't ask for its limits, but the CLI reports them with each answer.
+With `--output-format stream-json --verbose` it writes one JSON object per line. The worker keeps
+three of them: the `system` message with subtype `init`, whose `model` is the full name of the
+model used; the last `rate_limit_event`; and the `result`, which holds `structured_output`.
+
+```json
+{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "unifiedWindows": {
+  "five_hour": {"utilization": 0.07, "resetsAt": 1796902800, "status": "allowed"},
+  "seven_day": {"utilization": 0.31, "resetsAt": 1797123600, "status": "allowed"}}}}
+```
+
+`utilization` is a share from 0 to 1 and `resetsAt` is in Unix seconds. `seven_day` becomes the
+`usage_after` object above, with `five_hour` as its `short_limit`. Anything else, or a missing
+event, leaves the usage empty and never fails the run. A failed answer keeps the usage it
+reported, so a run stopped by the limit shows it.
+
 ## The AI runners
 
 Both runners pass the prompt on standard input, run in a new empty temporary folder that is also
@@ -809,7 +833,7 @@ off Claude's auto-update. The whole process group is killed when they finish or 
 | Tools | `--tools WebSearch,WebFetch`, the same in `--allowedTools`, `--permission-mode dontAsk` | `--sandbox read-only`, live web search, and `--disable` for shell, apps, plugins, browser and computer use, image tools, hooks and multi-agent |
 | [Blocked sites](#blocked-sites) | `--disallowedTools` with a `WebFetch(domain:...)` rule for each domain and its subdomains | no setting for this, so only the prompt says it |
 | Isolation | `--strict-mcp-config`, `--setting-sources ""`, `--no-session-persistence`, auto-update off | `--ephemeral`, `--ignore-user-config`, `--skip-git-repo-check` |
-| Answer format | `--output-format json --json-schema <schema>` | `--output-schema <file> --output-last-message <file>` |
+| Answer format | `--output-format stream-json --verbose --json-schema <schema>` | `--output-schema <file> --output-last-message <file>` |
 | Model | `--model`, if the schedule names one | `--model`, if the schedule names one |
 
 Model names that start with `-` are refused by the API, so a model name can't become a flag.

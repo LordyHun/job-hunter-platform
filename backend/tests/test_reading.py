@@ -12,6 +12,7 @@ from app.jobs import add_event, new_job
 from app.models import Job, Notification, Prompt, Run
 from app.pay import set_pay_text
 from app.scout import prompt_builder, worker
+from app.scout.runners import Answer
 from app.scout.schedule import READ
 from app.sources import posting_check, posting_reader
 from app.sources.career_boards import boards_named_in, embedded_posting, posting_link
@@ -261,7 +262,7 @@ def ai(monkeypatch):
     def set_answer(**changes):
         def run(prompt, model, schema, web):
             calls.append(SimpleNamespace(prompt=prompt, schema=schema, web=web))
-            return json.dumps(answer(**changes))
+            return Answer(json.dumps(answer(**changes)))
 
         monkeypatch.setitem(reading.RUNNERS, "claude", run)
 

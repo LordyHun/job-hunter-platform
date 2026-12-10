@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.models import Job, now
 from app.scout import prompt_builder, worker
+from app.scout.runners import Answer
 from app.scout.schedule import new_run
 from app.sources import Posting, feeds, posting_check, posting_reader, projects
 from app.sources.projects import rate_in, remote_share
@@ -398,7 +399,7 @@ def test_contract_projects_are_marked_in_the_prompt_and_saved_as_contracts(
         found["listed_posting"] = next(
             n for n, p in enumerate(listed, 1) if p.get("kind") == "contract project"
         )
-        return json.dumps({"summary": "Done", "jobs": [found], "rechecks": []})
+        return Answer(json.dumps({"summary": "Done", "jobs": [found], "rechecks": []}))
 
     monkeypatch.setitem(worker.RUNNERS, "claude", ai)
     run = new_run(schedule, "manual")

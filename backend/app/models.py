@@ -95,6 +95,8 @@ class Run(Base):
     schedule_id: Mapped[int | None] = mapped_column(ForeignKey("schedules.id", ondelete="SET NULL"))
     prompt_id: Mapped[int | None] = mapped_column(ForeignKey("prompts.id", ondelete="SET NULL"))
     provider: Mapped[str]  # claude, codex, or "posting check", which uses no AI
+    # The model asked for, or the CLI's default when None. Claude's answer replaces it with the
+    # model's full name.
     model: Mapped[str | None]
     trigger: Mapped[str]  # "schedule", "manual", "tailor", "read" or "website"
     status: Mapped[str] = mapped_column(default="queued")  # queued, running, succeeded, failed
@@ -108,7 +110,8 @@ class Run(Base):
     jobs_new: Mapped[int] = mapped_column(default=0)
     jobs_updated: Mapped[int] = mapped_column(default=0)
     jobs_removed: Mapped[int] = mapped_column(default=0)
-    # How much of the AI plan's limit was used: used_percent, window_minutes, resets_at
+    # How much of the AI plan's limit was used: used_percent, window_minutes, resets_at, and for
+    # Claude its five-hour limit in short_limit. Claude runs have no usage_before.
     usage_before: Mapped[dict | None]
     usage_after: Mapped[dict | None]
     # A read run's job, or the link it reads when the job isn't saved yet.
