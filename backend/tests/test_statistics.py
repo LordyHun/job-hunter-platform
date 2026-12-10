@@ -195,6 +195,56 @@ def test_failed_reads_count_from_the_last_good_read(db, boards, scout, client, m
     assert (globex["state"], globex["failed_reads"]) == ("can't read", 1)
 
 
+def test_a_board_claims_postings_sent_before_sends_noted_where_they_came_from(
+    db, user, boards, scout, client, monkeypatch
+):
+    # Some boards link to the company's own site, so the migration couldn't match them.
+    own_site = ["https://acme.test/careers/7", "https://acme.test/careers/8"]
+    roles = [
+        Posting(
+            source="Acme careers",
+            company="Acme",
+            title=f"Python Engineer {n}",
+            url=url,
+            location="Remote (EU)",
+            board_id=str(n),
+            published_at=now(),
+        )
+        for n, url in enumerate(own_site, 7)
+    ]
+    listing = prompt_builder.read_board
+    monkeypatch.setattr(
+        prompt_builder,
+        "read_board",
+        lambda kind, slug, name: listing(kind, slug, name) + (roles if slug == "acme" else []),
+    )
+    alex = make_user(db, "alex")
+    db.add_all(
+        [
+            SentPosting(user_id=user.id, link_key=own_site[0]),
+            SentPosting(user_id=alex.id, link_key=own_site[0]),
+            SentPosting(user_id=user.id, link_key=own_site[1], source="Feed"),
+        ]
+    )
+    db.commit()
+    scout()
+
+    rows = db.execute(
+        select(
+            SentPosting.user_id, SentPosting.link_key, SentPosting.company_id, SentPosting.source
+        )
+        .where(SentPosting.link_key.in_(own_site))
+        .order_by(SentPosting.user_id, SentPosting.link_key)
+    )
+    assert set(rows) == {
+        (user.id, own_site[0], boards["acme"].id, "Acme careers"),
+        (user.id, own_site[1], None, "Feed"),
+        (alex.id, own_site[0], None, None),
+    }
+    acme = next(b for b in client.get("/api/statistics").json()["boards"] if b["key"] == "acme")
+    assert acme["sent"] == 2  # the role sent in this run, and the one sent before
+
+
 def test_a_board_counts_only_its_own_reads_after_it_changes(db, boards, scout, client):
     scout()
     boards["acme"].board_slug = "acme-labs"

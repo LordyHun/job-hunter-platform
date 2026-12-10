@@ -184,8 +184,10 @@ its company's board changes.
 together, each feed or project portal, the AI's own web search, added by you, or the old tracker.
 For boards and feeds it also shows how many postings were sent to the AI, since the first one
 noted, and how many of those became jobs. A job counts for the posting it was saved from, found
-by the posting's link. Boards' sent postings are counted from their first run; feeds' only from
-the update that added this page, as earlier ones didn't note where a posting came from.
+by the posting's link. Boards' sent postings are counted from their first run, though a
+posting sent before this page came in is only counted once a later run finds it still on the
+board, when the board links to the company's own site. Feeds' are counted only from the update
+that added this page, as earlier ones didn't note where a posting came from.
 
 ## A scout run
 

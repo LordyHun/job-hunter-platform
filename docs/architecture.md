@@ -808,7 +808,10 @@ Feed and board readers turn every source's own format into one internal type, `P
 Postings sent to the AI are remembered in `sent_postings` by `link_key` (or the lowercased link
 when it has none), after the run succeeds, and later runs leave them out. Each row keeps the
 posting's `source`, and for a board's own copy of a posting the watched company (`company_id`). A
-feed's copy of a board posting doesn't count for the board.
+feed's copy of a board posting doesn't count for the board. Rows sent before these columns have
+neither: the migration links those whose key is a board's own link, and every later board read
+links those it still lists, since some boards, such as some on Greenhouse, link to the company's
+own site.
 
 Each scout run with feed keywords also adds a `board_reads` row for every watched board it reads,
 before asking the AI, so a run that fails later still records them: the roles listed, how many

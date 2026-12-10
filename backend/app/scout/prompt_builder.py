@@ -9,7 +9,7 @@ from itertools import islice, zip_longest
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -258,6 +258,7 @@ def _new_postings(
             )
             postings += found
             boards.update((sent_key(p.url), company.id) for p in found)
+            _claim_earlier_sends(db, user_id, company, found)
         db.add(read)
     postings += read_feeds(keywords)
 
@@ -286,6 +287,24 @@ def _new_postings(
     if left:
         log.info("Postings left out before the AI: %s", dict(left))
     return _share_out(fresh, terms)[:MAX_POSTINGS], boards
+
+
+def _claim_earlier_sends(db: Session, user_id: int, company: Company, found: list[Posting]) -> None:
+    """Links the postings sent before sends noted where they came from to the board that still
+    lists them. The migration that added the note only matched the boards' own links, and some
+    boards link to the company's own site."""
+    if not found:
+        return
+    db.execute(
+        update(SentPosting)
+        .where(
+            SentPosting.user_id == user_id,
+            SentPosting.company_id.is_(None),
+            SentPosting.source.is_(None),
+            SentPosting.link_key.in_({sent_key(p.url) for p in found}),
+        )
+        .values(company_id=company.id, source=found[0].source)
+    )
 
 
 def _left_out(posting: Posting, home: list[str]) -> str | None:
