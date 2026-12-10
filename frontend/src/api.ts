@@ -155,6 +155,59 @@ export type Company = {
   applications: number;
 };
 
+// The Statistics page: how each watched careers board does, and where jobs come from.
+export type Saved = {
+  jobs: number;
+  open: number; // postings not removed
+  applied: number; // any status past New and Interested
+  best_fit: number | null;
+  median_fit: number | null;
+  last_found_at: string | null;
+};
+
+export type BoardState = "ok" | "not read yet" | "can't read" | "no roles" | "nothing for you";
+
+export type BoardStats = {
+  key: string; // the company's page is /companies/<key>
+  company: string;
+  board_kind: string;
+  board_url: string;
+  state: BoardState;
+  read_at: string | null; // the last read, by a scout run
+  roles: number | null; // listed at the last read
+  for_you: number | null; // of those, naming a feed keyword and open to where you live
+  error: string | null;
+  failed_reads: number; // in a row, up to the last read
+  first_read_at: string | null;
+  sent: number; // postings sent to the AI
+  saved: Saved;
+};
+
+export type SourceStats = {
+  name: string;
+  kind: "boards" | "feed" | "ai" | "you" | "import";
+  sent: number | null; // null where nothing is sent to the AI
+  sent_since: string | null;
+  saved_from_sent: number;
+  saved: Saved;
+};
+
+export type Statistics = {
+  totals: {
+    boards: number;
+    states: Partial<Record<BoardState, number>>;
+    roles: number;
+    for_you: number;
+    sent: number;
+    jobs: number;
+    applied: number;
+    best_fit: number | null;
+    last_read_at: string | null;
+  };
+  boards: BoardStats[];
+  sources: SourceStats[];
+};
+
 export type CompanyStats = {
   jobs: number;
   open_postings: number;

@@ -41,6 +41,7 @@ which decides which ones fit your prompt.
 | **Runs** | The last 100 scout runs and posting checks, with their results, errors, the jobs each one found, removed, reopened or updated, the exact prompt sent and the AI's raw answer. |
 | **Notifications** | Failed runs, new jobs, a plan limit nearly used and follow-up dates. The header shows how many are unread. |
 | **Companies** | Every company you saved or have a job from, with its logo, rating and counts of jobs, open postings and applications. Filter by watched, excluded or applied to. **Add** saves any company, with or without a careers link to watch. |
+| **Statistics** | How each watched careers board does: when it was last read, how many roles it lists and how many of those are for you, how many were sent to the AI and became jobs, and boards that can't be read or list nothing. Below, where all your jobs come from. See [Statistics](#statistics). |
 | **Company** (click a company) | What you keep about it, its rating, statistics from its jobs, and its jobs. **Edit**, **Read website** and **Delete** are here. A job's page links to its company. |
 | **Profile** | Your preferences, which go with every prompt, your minimum and target pay, which never do, your timezone, and your detailed profile: skills, past jobs, CV templates and contact details, in [cv-gen](https://github.com/LordyHun/cv-gen)'s format. |
 
@@ -163,6 +164,28 @@ Up to 60 that pass go to the AI. Every career board and feed takes turns, each n
 in each turn the boards of companies you watch come first. So a feed that lists hundreds of jobs,
 or a company advertising dozens of roles, can't fill every place.
 A prompt without feed keywords skips feeds and career boards completely.
+
+### Statistics
+
+Every scout run notes, for each watched board, how many roles it listed, how many of those name
+one of the prompt's feed keywords and aren't left out by **Remote from** ("for you"), or why it
+couldn't be read. It also notes where each posting it sent to the AI came from. A board that
+can't be read used to be skipped without a word; now it shows on the **Statistics** page, with the
+error and how many reads in a row failed.
+
+The page starts with totals for the boards you watch: how many there are and how many need a
+look, the roles they list now, the roles for you, how many were sent to the AI, the jobs saved
+from those and the best fit, and how many you applied to. The table below has one line per board,
+sortable by any column, with filters for boards that gave jobs, have roles for you now, need a
+look (can't be read or list no roles) or have nothing for you. A board's figures start again when
+its company's board changes.
+
+**Where jobs come from** puts every job under the source it was found through: the watched boards
+together, each feed or project portal, the AI's own web search, added by you, or the old tracker.
+For boards and feeds it also shows how many postings were sent to the AI, since the first one
+noted, and how many of those became jobs. A job counts for the posting it was saved from, found
+by the posting's link. Boards' sent postings are counted from their first run; feeds' only from
+the update that added this page, as earlier ones didn't note where a posting came from.
 
 ## A scout run
 

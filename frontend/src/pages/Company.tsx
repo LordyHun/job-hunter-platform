@@ -198,7 +198,15 @@ function Rating({ company }: { company: CompanyDetail }) {
 const days = (value: number | null) =>
   value === null ? "–" : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`;
 
-function Stat({ label, value, about }: { label: string; value: string | number; about?: string }) {
+export function Stat({
+  label,
+  value,
+  about,
+}: {
+  label: string;
+  value: string | number;
+  about?: string;
+}) {
   return (
     <div>
       <Text size="sm" c="dimmed">

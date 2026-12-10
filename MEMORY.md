@@ -38,12 +38,13 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - Companies (issues 26 and 27, 2026-12-09): every company saved or seen on a job, each with a
   page for its details, a hand-entered rating, a logo and summary read from its website without
   AI, statistics from its jobs' timelines, renaming that moves its jobs, and deleting with or
-  without its jobs.
+  without its jobs. A **Statistics** page (2026-12-10) shows how each watched careers board does
+  and where all jobs come from.
 - Docs in `docs/`, and these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 360 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 365 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -98,6 +99,30 @@ Newest first.
 
 ### 2026-12-10
 
+- **Statistics page for watched careers boards.** At the owner's request, after a look at their
+  install showed newly watched boards gave few jobs and nothing said which boards were worth it,
+  or that some couldn't be read (a failed read was only logged). Migration `cd5d05fef7c7` adds
+  `board_reads` (one row per watched board per scout run: roles listed, roles "for you", which
+  name a feed keyword and pass Remote from, or a short error) and `sent_postings.source` and
+  `company_id`, filled in for postings already sent from a board by matching their link keys.
+  Board reads are added in `build_prompt`, which commits before the AI runs, so a failed run
+  still records them; they're a table of their own since the scout never writes a company. A
+  job counts for the sent posting matching its `source_url`. `board_stats.py` works out the
+  figures, `GET /statistics` serves them, and the new **Statistics** page (menu, and a link on
+  Companies) shows totals, a sortable table per board with a state (can't read, no roles,
+  nothing for you, not read yet) and filters, and **Where jobs come from**: the boards together,
+  each feed, the AI's own search, added by hand and the tracker, with sent, saved of sent, open,
+  median and best fit, applied. A board's figures count only reads of its current board.
+  Verified: ruff, mypy, Biome, `tsc` and 365 tests pass (5 new, incl. the migration both ways),
+  after moving the branch onto pull request 55. Five checks each undid one piece (the board on
+  sent postings, Remote from in "for you", reads of an earlier board, the migration's link match,
+  the failed-reads streak) and saw a test fail; the streak test was added after the first check
+  missed it. In the browser on a test copy with three staged scout runs and made-up companies,
+  before the rebase: totals, states with a 404 error shown, the filters, sorting with unknowns
+  last, the sources table, the Companies link, and a phone-sized screen, where the filter
+  became wrapping chips. Not tried: a real run, and the page on the owner's data. Feeds' sent
+  postings before the deploy have no source, so feeds' "sent" starts at the deploy.
+
 - **Rule: delete a branch once its pull request is merged.** At the owner's request, added to
   `AGENTS.md`'s rules: on GitHub and locally, unless another worktree still has it checked out.
   Applied to pull request 55's branch. Branches merged before the rule are still there (12 on
@@ -108,25 +133,24 @@ Newest first.
   files as `acf0e50`. On the deployed worker, `claude.run` with Haiku and no tools returned the
   answer, `claude-haiku-5-5` and both limits from the real CLI.
 
-- **Claude's plan usage and model on its runs (pull request 55).** The owner saw no usage on Claude runs. The worker
-  never asked, on the belief that `claude setup-token` logins can't read their limits. That was
-  wrong: the CLI reports them in its streamed output. The Claude runner now uses
-  `--output-format stream-json --verbose` and keeps three messages: `system`/`init` (the full
-  model name, which replaces `runs.model`, so profile fit history names it), the last
-  `rate_limit_event` (its `unifiedWindows`, `utilization` a share from 0 to 1), and the `result`.
-  The weekly window becomes `usage_after` in the usual format, with the 5-hour one in
-  `short_limit`. Claude can't be asked before a run, so its runs have no `usage_before`. A failed
-  answer keeps its usage through `RunnerError.usage`, so a run stopped by the limit shows it and
-  the 80% notification works for Claude too. Runners now return an `Answer` (text, model, usage),
-  saved by `runners.keep_answer`. The Runs page shows "31%" with "5-hour limit: 7%" under it, and
-  the scout line on the Jobs page names both. No migration. Verified: ruff, mypy, Biome, `tsc`
-  and 360 tests pass (12 new), and seven checks each undid one piece (last report, model, the
-  worker's overwrite, a failed run's usage, the ×100, the short limit, the output format) and saw
-  a test fail. The parser read a real stream captured from the pinned CLI (2.1.336). In the
-  browser on a test copy with made-up runs: the Runs column, the scout line and "Claude,
-  claude-opus-5-5" in a job's history. Not tried: a whole Claude scout run with web searches.
-  Open: the 5-hour limit doesn't notify, and ChatGPT's short limit, where a plan has one, isn't
-  shown.
+- **Claude's plan usage and model on its runs (pull request 55).** The owner saw no usage on Claude
+  runs. The worker never asked, on the belief that `claude setup-token` logins can't read their
+  limits. That was wrong: the CLI reports them in its streamed output. The Claude runner now uses
+  `--output-format stream-json --verbose` and keeps three messages: `system`/`init` (the full model
+  name, which replaces `runs.model`, so profile fit history names it), the last `rate_limit_event`
+  (its `unifiedWindows`, `utilization` a share from 0 to 1), and the `result`. The weekly window
+  becomes `usage_after` in the usual format, with the 5-hour one in `short_limit`. Claude can't be
+  asked before a run, so its runs have no `usage_before`. A failed answer keeps its usage through
+  `RunnerError.usage`, so a run stopped by the limit shows it and the 80% notification works for
+  Claude too. Runners now return an `Answer` (text, model, usage), saved by `runners.keep_answer`.
+  The Runs page shows "31%" with "5-hour limit: 7%" under it, and the scout line on the Jobs page
+  names both. No migration. Verified: ruff, mypy, Biome, `tsc` and 360 tests pass (12 new), and
+  seven checks each undid one piece (last report, model, the worker's overwrite, a failed run's
+  usage, the ×100, the short limit, the output format) and saw a test fail. The parser read a real
+  stream captured from the pinned CLI (2.1.336). In the browser on a test copy with made-up runs:
+  the Runs column, the scout line and "Claude, claude-opus-5-5" in a job's history. Not tried: a
+  whole Claude scout run with web searches. Open: the 5-hour limit doesn't notify, and ChatGPT's
+  short limit, where a plan has one, isn't shown.
 
 ### 2026-12-09
 
