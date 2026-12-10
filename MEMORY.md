@@ -41,7 +41,8 @@ install and data go in the git-ignored `private/MEMORY.md`.
   without its jobs. A **Statistics** page (2026-12-10) shows how each watched careers board does
   and where all jobs come from, and a job whose posting is on a supported careers board offers
   **Watch careers board** on its page (2026-12-10).
-- Docs in `docs/`, and these agent files.
+- A README with a tour of every page and screenshots of a made-up copy, docs in `docs/`, and
+  these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
@@ -99,6 +100,20 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-10
+
+- **A tour of the app in the README, with screenshots.** At the owner's request, the README now
+  opens with what the app does and a tour of every page: Jobs, a job's page, Add job and Read
+  with AI, tailored CVs, prompts and schedules, runs, notifications, companies, statistics, the
+  profile and a phone-sized screen, then the docs' big-picture diagram. The setup sections are
+  unchanged. The 18 screenshots in `docs/images/` (2.1 MB, 256-colour PNGs with no metadata) come
+  from a test copy filled through the app's own models with made-up companies (sample names such
+  as Acme Rockets and Contoso), a made-up person, figures, runs and notifications; date fields
+  are shown as dd/mm/yyyy. The scripts that fill and photograph it aren't in the repository.
+  Verified: every claim in the text was checked against the code (four were reworded), every
+  image and anchor resolves, gitleaks found nothing, and the text and the data behind the
+  screenshots were scanned for the owner's company names and personal terms; two made-up pay
+  ranges and one company name that matched were changed and four screenshots retaken. Not seen:
+  how GitHub renders it, including the right-aligned images and the Mermaid diagram.
 
 - **Pull request 60 merged and deployed.** Both CI checks passed; merged as `0a17dcf` with the
   same files as `9676e4a`, and the branch deleted on GitHub and locally. On the deployed api and
