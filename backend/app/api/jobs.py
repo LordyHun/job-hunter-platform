@@ -14,6 +14,7 @@ from app.models import Company, Job, JobEvent, Prompt, Run, User
 from app.pay import pay_fit
 from app.scout.schedule import ACTIVE, READ
 from app.sources import web_link
+from app.sources.career_boards import board_from_url, board_link
 
 router = APIRouter(prefix="/jobs")
 
@@ -84,6 +85,9 @@ class JobDetail(JobSummary):
     events: list[Event]
     scores: list[Score]  # oldest first; the last is the job's profile fit
     reading: bool = False  # a read run for it is queued or running
+    # The careers board the posting is on, and the one the company is watched on, if any.
+    posting_board: str | None = None
+    company_board: str | None = None
 
 
 class ReadIn(BaseModel):
@@ -145,21 +149,32 @@ class NewEvent(BaseModel):
     note: str | None = None
 
 
+def _board(url: str | None) -> str | None:
+    """The link to the careers board a link is on, written the way the app writes it."""
+    board = board_from_url(url)
+    return board_link(*board) if board else None
+
+
 def _detail(db: Session, job: Job) -> JobDetail:
-    """The job, saying whether its company is excluded and whether it is being read."""
-    excluded = db.scalar(
-        select(Company.excluded).where(
+    """The job, saying whether it is being read, and whether its company is excluded or watched
+    and on which board."""
+    company = db.execute(
+        select(Company.excluded, Company.board_kind, Company.board_slug).where(
             Company.user_id == job.user_id, Company.name_key == job.company_key
         )
-    )
+    ).first()
+    kind, slug = (company.board_kind, company.board_slug) if company else (None, None)
     reading = db.scalar(
         select(Run.id).where(Run.job_id == job.id, Run.trigger == READ, Run.status.in_(ACTIVE))
     )
     user = db.get(User, job.user_id)
     return JobDetail.model_validate(job).model_copy(
         update={
-            "company_excluded": bool(excluded),
+            "company_excluded": bool(company and company.excluded),
             "reading": bool(reading),
+            # An embedded posting's board is only known once it has been looked up.
+            "posting_board": _board(job.board_url or job.url),
+            "company_board": board_link(kind, slug) if kind and slug else None,
             "pay_fit": pay_fit(job, user.pay_minimum, user.pay_target) if user else None,
         }
     )

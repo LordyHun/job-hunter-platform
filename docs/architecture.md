@@ -1067,14 +1067,19 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
     { "id": 7, "type": "found", "actor": "scout", "occurred_at": "2026-12-03T08:17:40Z", "note": null, "run_id": 51 },
     { "id": 9, "type": "applied", "actor": "you", "occurred_at": "2026-12-04T10:00:00Z", "note": "Via their form", "run_id": null }
   ],
-  "reading": false
+  "reading": false,
+  "posting_board": "https://jobs.ashbyhq.com/acme",
+  "company_board": null
 }
 ```
 
 That is a JobDetail. A JobSummary has only the fields above the blank line. `company_excluded`
 says whether a company with the job's company key is excluded, and `reading` whether a read run
-for the job is queued or running. Events are oldest first. The job page's **Exclude company**
-sends `POST /companies` with the job's company name.
+for the job is queued or running. `posting_board` is the link to the careers board the job's link
+is on (or, for an embedded posting, the board a check found it on), and `company_board` the board
+its company is watched on; either is null when there is none. Events are oldest first. The job
+page's **Exclude company** sends `POST /companies` with the job's company name, and **Watch careers
+board** sends the same with `board_url` set to `posting_board`.
 
 A RunSummary has `id`, `schedule_id`, `prompt_id`, `provider`, `model`, `trigger`, `status`, the
 three timestamps, `summary`, `error`, `jobs_new`, `jobs_updated`, `jobs_removed`, `usage_before`,

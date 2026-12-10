@@ -71,6 +71,9 @@ export type JobDetail = Job & {
   events: JobEvent[];
   scores: Score[]; // oldest first
   reading: boolean; // a read run for it is queued or running
+  // Links to the careers board the posting is on, and the one its company is watched on.
+  posting_board: string | null;
+  company_board: string | null;
 };
 
 export type Prompt = {

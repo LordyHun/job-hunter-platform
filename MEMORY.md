@@ -39,12 +39,13 @@ install and data go in the git-ignored `private/MEMORY.md`.
   page for its details, a hand-entered rating, a logo and summary read from its website without
   AI, statistics from its jobs' timelines, renaming that moves its jobs, and deleting with or
   without its jobs. A **Statistics** page (2026-12-10) shows how each watched careers board does
-  and where all jobs come from.
+  and where all jobs come from, and a job whose posting is on a supported careers board offers
+  **Watch careers board** on its page (2026-12-10).
 - Docs in `docs/`, and these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 366 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 368 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -98,6 +99,24 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-10
+
+- **Watch a company's careers board from a job's page.** At the owner's request, after a
+  read-only look at their install showed that the boards added the day before gave little, and
+  that the week's best roles were on Ashby boards of companies nobody watched. Job details now
+  have `posting_board`, the link to the board the job's link is on (for an embedded posting, the
+  board a check found), and `company_board`, the board its company is watched on. The job page
+  shows **Watch careers board** when the posting is on a supported board and the company is
+  neither watched nor excluded: it sends `POST /companies` with the job's company name and that
+  board, and then reads **Board watched**, opening the company's page. No migration. Verified:
+  ruff, mypy, Biome, the image build's `tsc` and 350 tests pass (2 new), and three checks each
+  undid one piece (the embedded posting's board ignored, other users' companies counted, the
+  posting's link kept instead of its board's) and saw a test fail. In the browser on a made-up
+  copy: the offer on an Ashby job, watching it (the company page then showed the board as
+  watched), no offer on a plain link or for an excluded company, Board watched for a company
+  already watching a Lever board, the offer on an embedded Greenhouse posting, and the popover on
+  a phone-sized screen. Not tried: a scout run reading a board watched this way, though it is the
+  same company row the Companies page saves. Moved onto main after pull request 58, where
+  ruff, mypy, Biome, `tsc` and 368 tests pass.
 
 - **Boards claim their earlier sends.** The Statistics page's first real run showed a watched
   Greenhouse board with roles for you and 0 sent: its postings link to the company's own site,

@@ -113,6 +113,36 @@ def test_excluding_a_watched_company_keeps_its_name_and_board(client):
     assert (company["name"], company["excluded"], company["board_kind"]) == ("Acme", True, "ashby")
 
 
+def test_a_job_says_which_board_its_posting_is_on_and_which_its_company_is_watched_on(db, client):
+    url = "https://jobs.ashbyhq.com/acme/0b6a3a3e-1c1d-4f5e-9a8b-7c6d5e4f3a2b"
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer", "url": url}).json()
+    board = "https://jobs.ashbyhq.com/acme"
+    assert (job["posting_board"], job["company_board"]) == (board, None)
+    make_user(db, "alex")
+    log_in("alex").post("/api/companies", json={"name": "Acme", "board_url": board})
+    assert client.get(f"/api/jobs/{job['id']}").json()["company_board"] is None
+    # As the job page's Watch board button sends it, with the job's company name.
+    company = client.post("/api/companies", json={"name": "Acme", "board_url": board}).json()
+    assert (company["board_kind"], company["board_slug"]) == ("ashby", "acme")
+    assert client.get(f"/api/jobs/{job['id']}").json()["company_board"] == board
+    elsewhere = {"company": "ACME Ltd", "title": "Baker", "url": "https://acme.test/jobs/1"}
+    job = client.post("/api/jobs", json=elsewhere).json()
+    assert (job["posting_board"], job["company_board"]) == (None, board)
+
+
+def test_an_embedded_posting_offers_its_board_once_it_is_found(db, client):
+    from app.models import Job
+
+    url = "https://acme.test/careers?gh_jid=4012345"
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer", "url": url}).json()
+    assert job["posting_board"] is None
+    saved = db.get(Job, job["id"])
+    saved.board_url = "https://job-boards.eu.greenhouse.io/acme/jobs/4012345"
+    db.commit()
+    job = client.get(f"/api/jobs/{job['id']}").json()
+    assert job["posting_board"] == "https://job-boards.greenhouse.io/acme"
+
+
 def test_job_links_lose_tracking_and_must_have_a_usable_name(client):
     url = "https://acme.test/jobs/12345?utm_source=news&gclid=x1"
     job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer", "url": url})
