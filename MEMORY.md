@@ -100,8 +100,8 @@ Newest first.
 
 ### 2026-12-10
 
-- **Tailored CVs keep highlights' places among the bullet points.** cv-gen's fix (its pull
-  request 3, `c93146a`): a highlight placed among a job's bullet points that page 1 also shows
+- **Tailored CVs keep highlights' places among the bullet points (pull request 60).** cv-gen's
+  fix (its pull request 3, `c93146a`): a highlight placed among a job's bullet points that page 1 also shows
   used to be skipped before it was placed, so the bullets after it moved up one place. The app
   now pins `c93146a` (`uv.lock` regenerated with uv 0.13.13, which also wrote lock revision 5;
   nothing else changed). `tailoring._later_page` dropped those highlights' positions itself, which
