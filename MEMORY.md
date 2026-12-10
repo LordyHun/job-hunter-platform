@@ -101,20 +101,20 @@ Newest first.
 
 ### 2026-12-10
 
-- **A tour of the app in the README, with screenshots (pull request 61).** At the owner's
-  request, the README now opens with what the app does and a tour of every page: Jobs, a job's
-  page, Add job and Read with AI, tailored CVs, prompts and schedules, runs, notifications,
-  companies, statistics, the profile and a phone-sized screen, then the docs' big-picture
-  diagram. The setup sections are unchanged. The 18 screenshots in `docs/images/` (2.1 MB, 256-colour PNGs with no metadata) come
-  from a test copy filled through the app's own models with made-up companies (sample names such
-  as Acme Rockets and Contoso), a made-up person, figures, runs and notifications; date fields
-  are shown as dd/mm/yyyy. The scripts that fill and photograph it aren't in the repository.
-  Verified: every claim in the text was checked against the code (four were reworded), every
-  image and anchor resolves, gitleaks found nothing, and the text and the data behind the
-  screenshots were scanned for the owner's company names and personal terms; two made-up pay
-  ranges and one company name that matched were changed and four screenshots retaken. On GitHub,
-  on the pushed branch: all 18 images load, every section link works, and the right-aligned
-  images and the Mermaid diagram render; looked at in a narrow window only.
+- **A tour of the app in the README, with screenshots (pull request 61).** At the owner's request,
+  the README now opens with what the app does and a tour of every page: Jobs, a job's page, Add job
+  and Read with AI, tailored CVs, prompts and schedules, runs, notifications, companies, statistics,
+  the profile and a phone-sized screen, then the docs' big-picture diagram. The setup sections are
+  unchanged. The 18 screenshots in `docs/images/` (2.1 MB, 256-colour PNGs with no metadata) come
+  from a test copy filled through the app's own models with made-up companies (sample names such as
+  Acme Rockets and Contoso), a made-up person, figures, runs and notifications; date fields are
+  shown as dd/mm/yyyy. The scripts that fill and photograph it aren't in the repository. Verified:
+  every claim in the text was checked against the code (four were reworded), every image and anchor
+  resolves, gitleaks found nothing, and the text and the data behind the screenshots were scanned
+  for the owner's company names and personal terms; two made-up pay ranges and one company name that
+  matched were changed and four screenshots retaken. On GitHub, on the pushed branch: all 18 images
+  load, every section link works, and the right-aligned images and the Mermaid diagram render;
+  looked at in a narrow window only.
 
 - **Pull request 60 merged and deployed.** Both CI checks passed; merged as `0a17dcf` with the
   same files as `9676e4a`, and the branch deleted on GitHub and locally. On the deployed api and
