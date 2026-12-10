@@ -100,10 +100,17 @@ Newest first.
 
 ### 2026-12-10
 
+- **Pull request 60 merged and deployed.** Both CI checks passed; merged as `0a17dcf` with the
+  same files as `9676e4a`, and the branch deleted on GitHub and locally. On the deployed api and
+  worker, cv-gen has the fix. With a real profile, a template whose job places two highlights
+  ahead of its bullet point, and page 1 also showing the first, kept the second before the
+  bullet point through `clean_choice` and cv-gen's markdown; both templates still render as
+  before. Not tried: a real tailoring run.
+
 - **Tailored CVs keep highlights' places among the bullet points (pull request 60).** cv-gen's
-  fix (its pull request 3, `c93146a`): a highlight placed among a job's bullet points that page 1 also shows
-  used to be skipped before it was placed, so the bullets after it moved up one place. The app
-  now pins `c93146a` (`uv.lock` regenerated with uv 0.13.13, which also wrote lock revision 5;
+  fix (its pull request 3, `c93146a`): a highlight placed among a job's bullet points that page
+  1 also shows used to be skipped before it was placed, so the bullets after it moved up one
+  place. The app now pins `c93146a` (`uv.lock` regenerated with uv 0.13.13, which also wrote lock revision 5;
   nothing else changed). `tailoring._later_page` dropped those highlights' positions itself, which
   caused the same shift whatever cv-gen did, so it now keeps every position for a highlight that
   exists and lets cv-gen leave out what page 1 shows. The tailoring prompt says so, so the AI can
