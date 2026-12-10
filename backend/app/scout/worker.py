@@ -85,7 +85,7 @@ def ask_ai(db: Session, run: Run) -> None:
     answer = keep_answer(run, RUNNERS[run.provider](brief.text, run.model))
     db.commit()
     save_results(db, run, answer, brief.postings, brief.rechecks)
-    remember_sent(db, run, brief.postings)
+    remember_sent(db, run, brief.postings, brief.boards)
 
 
 def scout(db: Session, run: Run) -> None:

@@ -2,9 +2,8 @@ import json
 import logging
 import re
 from collections import Counter
-from collections.abc import Sequence, Set
-from contextlib import suppress
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence, Set
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import islice, zip_longest
 from zoneinfo import ZoneInfo
@@ -18,7 +17,7 @@ from app import cv_profile
 from app.identity import company_key
 from app.jobs import find_job
 from app.links import link_key
-from app.models import Company, Job, Run, SentPosting, now
+from app.models import BoardRead, Company, Job, Run, SentPosting, now
 from app.scout.schedule import ONE_JOB
 from app.sources import Posting
 from app.sources.blocked_sites import BLOCKED_DOMAINS, is_blocked
@@ -90,6 +89,8 @@ class Brief:
     text: str
     postings: list[Posting]
     rechecks: list[Job]
+    # The watched company whose board listed a posting, by the posting's sent_key.
+    boards: dict[str, int] = field(default_factory=dict)
 
 
 def build_prompt(db: Session, run: Run) -> Brief:
@@ -116,8 +117,8 @@ def build_prompt(db: Session, run: Run) -> Brief:
     # Contact details are never read here: the scout visits web pages while it works.
     detailed = cv_profile.load(db, user) if cv_profile.exists(db, user) else None
     terms = cv_profile.skill_terms(detailed) if detailed else set()
-    postings = (
-        _new_postings(db, user.id, keywords, companies, since, home, terms) if keywords else []
+    postings, boards = (
+        _new_postings(db, run, keywords, companies, since, home, terms) if keywords else ([], {})
     )
 
     text = TEMPLATE.format(
@@ -149,7 +150,7 @@ def build_prompt(db: Session, run: Run) -> Brief:
             for number, p in enumerate(postings, 1)
         ),
     )
-    return Brief(text, postings, rechecks)
+    return Brief(text, postings, rechecks, boards)
 
 
 def _lines(items) -> str:
@@ -163,12 +164,27 @@ def sent_key(url: str) -> str:
     return link_key(url) or url.strip().lower()
 
 
-def remember_sent(db: Session, run: Run, postings: Sequence[Posting]) -> None:
-    """Notes the postings this run sent, so that later runs leave them out."""
-    keys = list(dict.fromkeys(sent_key(p.url) for p in postings))
-    if keys:
-        rows = [{"user_id": run.user_id, "link_key": k, "run_id": run.id} for k in keys]
-        db.execute(insert(SentPosting).values(rows).on_conflict_do_nothing())
+def remember_sent(
+    db: Session, run: Run, postings: Sequence[Posting], boards: Mapping[str, int] | None = None
+) -> None:
+    """Notes the postings this run sent, and where each was found, so that later runs leave them
+    out. `boards` is the Brief's."""
+    rows: dict[str, dict] = {}
+    for p in postings:
+        key = sent_key(p.url)
+        rows.setdefault(
+            key,
+            {
+                "user_id": run.user_id,
+                "link_key": key,
+                "run_id": run.id,
+                "source": p.source,
+                # A feed can list a board's posting too. Only the board's own copy counts for it.
+                "company_id": (boards or {}).get(key) if p.board_id else None,
+            },
+        )
+    if rows:
+        db.execute(insert(SentPosting).values(list(rows.values())).on_conflict_do_nothing())
 
 
 def _search_window_start(db: Session, run: Run) -> datetime:
@@ -207,19 +223,42 @@ def _jobs_to_recheck(db: Session, run: Run) -> list[Job]:
 
 def _new_postings(
     db: Session,
-    user_id: int,
+    run: Run,
     keywords: list[str],
     companies: Sequence[Company],
     since: datetime,
     home: list[str],
     terms: Set[str] = frozenset(),
-) -> list[Posting]:
-    postings = []
+) -> tuple[list[Posting], dict[str, int]]:
+    """The postings to send, and the watched company whose board listed each board posting.
+    Records what each board listed, for the board statistics."""
+    user_id = run.user_id
+    postings: list[Posting] = []
+    boards: dict[str, int] = {}
     for company in companies:
-        if company.board_kind and company.board_slug and not company.excluded:
+        if not (company.board_kind and company.board_slug and not company.excluded):
+            continue
+        read = BoardRead(
+            user_id=user_id,
+            company_id=company.id,
+            run_id=run.id,
+            board_kind=company.board_kind,
+            board_slug=company.board_slug,
+        )
+        try:
+            found = read_board(company.board_kind, company.board_slug, company.name)
+        except (httpx.HTTPError, KeyError, ValueError) as e:
             # A board that is down or gone is skipped; the others still count.
-            with suppress(httpx.HTTPError, KeyError, ValueError):
-                postings += read_board(company.board_kind, company.board_slug, company.name)
+            log.warning("Could not read %s's careers board: %r", company.name, e)
+            read.error = _read_error(e)
+        else:
+            read.roles = len(found)
+            read.for_you = sum(
+                1 for p in found if _names_a_keyword(p, keywords) and not _left_out(p, home)
+            )
+            postings += found
+            boards.update((sent_key(p.url), company.id) for p in found)
+        db.add(read)
     postings += read_feeds(keywords)
 
     excluded = {c.name_key for c in companies if c.excluded}
@@ -246,7 +285,22 @@ def _new_postings(
         seen.add(key)
     if left:
         log.info("Postings left out before the AI: %s", dict(left))
-    return _share_out(fresh, terms)[:MAX_POSTINGS]
+    return _share_out(fresh, terms)[:MAX_POSTINGS], boards
+
+
+def _left_out(posting: Posting, home: list[str]) -> str | None:
+    return left_out(posting, home) if home else None
+
+
+def _read_error(e: Exception) -> str:
+    """Why a board couldn't be read, in a few words."""
+    if isinstance(e, httpx.HTTPStatusError):
+        return f"The board answered {e.response.status_code} {e.response.reason_phrase}".strip()
+    if isinstance(e, httpx.HTTPError):
+        return f"The board couldn't be reached ({type(e).__name__})"
+    if isinstance(e, KeyError):
+        return "Unexpected answer from the board"
+    return (str(e) or type(e).__name__)[:300]
 
 
 def _names_a_keyword(posting: Posting, keywords: list[str]) -> bool:

@@ -40,7 +40,12 @@ export function Companies() {
       <Title order={2}>Companies</Title>
       <Text c="dimmed" size="sm">
         Every company you saved or have a job from. Watched companies' career boards are read on
-        every scout run, and the scout never saves jobs from excluded ones.
+        every scout run, and the scout never saves jobs from excluded ones. See how each watched
+        board does on the{" "}
+        <Anchor component={Link} to="/statistics" inherit>
+          Statistics
+        </Anchor>{" "}
+        page.
       </Text>
       <AddCompany />
       <Group>

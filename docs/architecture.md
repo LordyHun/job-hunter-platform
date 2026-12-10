@@ -90,9 +90,10 @@ backend/
     tailoring.py         asking the AI to pick a CV's items for one job
     reading.py           reading one job's posting and scoring it, for Add job and Read with AI
     pay.py               pay as a range: reading pay text, euros per year, pay fit
+    board_stats.py       the Statistics page's figures: watched boards and where jobs come from
     cli.py               create-user, import and import-cv commands
     api/                 HTTP routes: account, jobs, prompts, schedules and runs, companies,
-                         notifications, the detailed profile and tailored CVs
+                         notifications, the detailed profile, tailored CVs and statistics
     scout/
       worker.py          the worker loop and run execution
       schedule.py        cron timing and new runs
@@ -262,6 +263,9 @@ erDiagram
     jobs ||--o{ job_scores : "profile fits"
     users ||--o{ sent_postings : "sent to the AI"
     runs |o--o{ sent_postings : "first sent by"
+    companies |o--o{ sent_postings : "board listed"
+    companies ||--o{ board_reads : "board read"
+    runs |o--o{ board_reads : "read by"
     users ||--o{ notifications : owns
     runs |o--o{ notifications : "about"
     jobs |o--o{ notifications : "about"
@@ -397,6 +401,20 @@ erDiagram
         text link_key UK "with user_id"
         int run_id FK
         timestamptz sent_at
+        text source "feed name or <company> careers; null for feeds before cd5d05fef7c7"
+        int company_id FK "the watched company whose board listed it"
+    }
+    board_reads {
+        int id PK
+        int user_id FK
+        int company_id FK
+        int run_id FK
+        timestamptz read_at
+        text board_kind "the board read"
+        text board_slug
+        int roles "null when it couldn't be read"
+        int for_you "roles naming a feed keyword, not left out by Remote from"
+        text error
     }
     job_scores {
         int id PK
@@ -481,6 +499,8 @@ erDiagram
 | `notifications` unique on `(user_id, dedupe_key)` | A follow-up date or plan limit period is told once. Rows without a key don't collide |
 | `notifications.run_id`, `notifications.job_id` | `ON DELETE SET NULL`: notifications are kept |
 | `sent_postings` unique on `(user_id, link_key)` | A posting is sent to the AI once. `run_id` is `ON DELETE SET NULL` |
+| `sent_postings.company_id` | Indexed, `ON DELETE SET NULL` |
+| `board_reads.company_id` | Indexed with `read_at`, `ON DELETE CASCADE`: a deleted company's reads go with it. `run_id` is `ON DELETE SET NULL` |
 | `cv_profiles` unique on `user_id`, `cv_jobs` on `(user_id, slug)`, `cv_roles` on `(user_id, name)` | One profile per user, and IDs as cv-gen needs them |
 | `tailored_cvs.job_id` | Indexed, `ON DELETE CASCADE`: a job's CVs go with it |
 | `tailored_cvs.run_id` | `ON DELETE SET NULL` |
@@ -533,6 +553,7 @@ Alembic migrations live in `backend/migrations/versions/`, and the api applies t
 | `c00fd8a6babc` | `20261207_cv_profile.py` | `jobs.posting_text`, `cv_profiles`, `cv_jobs`, `cv_roles`, `tailored_cvs` |
 | `a7e3f19c0d52` | `20261208_read_jobs.py` | `runs.job_id`, `runs.url`, `jobs.board_url` |
 | `f3a9c1d7e5b8` | `20261209_sent_postings.py` | `sent_postings` |
+| `cd5d05fef7c7` | `20261210_board_statistics.py` | `board_reads`, `sent_postings.source` and `company_id`, filled in for postings already sent from a watched board |
 
 The README shows how to generate a new one after changing `models.py`. A test runs `alembic check`
 after upgrading an empty database, so a model change without its migration fails CI. Alembic
@@ -785,7 +806,16 @@ Feed and board readers turn every source's own format into one internal type, `P
 | `skills` | A project portal's skill tags. A contract project must name a feed keyword in its title or these |
 
 Postings sent to the AI are remembered in `sent_postings` by `link_key` (or the lowercased link
-when it has none), after the run succeeds, and later runs leave them out.
+when it has none), after the run succeeds, and later runs leave them out. Each row keeps the
+posting's `source`, and for a board's own copy of a posting the watched company (`company_id`). A
+feed's copy of a board posting doesn't count for the board.
+
+Each scout run with feed keywords also adds a `board_reads` row for every watched board it reads,
+before asking the AI, so a run that fails later still records them: the roles listed, how many
+name a feed keyword and aren't left out by Remote from, or a short error, which is also logged.
+`board_stats.py` reads the last row for each company's current board, the first, and the failed
+reads since the last good one. A job counts for the sent posting whose key matches its
+`source_url`, which is the listed posting's link.
 
 ### Reading ChatGPT's limits
 
@@ -987,6 +1017,7 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `DELETE /companies/{key}?jobs=keep\|delete` | | 204 |
 | `POST /companies/{key}/read-website` | | CompanyDetail, with a queued `website` run unless one is active. 422 without a website |
 | `GET /companies/{key}/logo` | | The logo as `image/png`, with `Content-Security-Policy: default-src 'none'`. 404 without one |
+| `GET /statistics` | | `{totals, boards, sources}`: the figures of every watched board that isn't excluded, with its `state` (`ok`, `not read yet`, `can't read`, `no roles`, `nothing for you`), and of every source jobs come from |
 | `GET /health` | | `"ok"` |
 
 `cron` must have five fields. `provider` is `claude` or `codex`.
@@ -1063,7 +1094,8 @@ pages.
 - **Notifications:** fetched every minute once logged in, for the unread count in the header and
   the menu, and again when a run finishes. A notification links to its job, to the Jobs page, or to
   its run as `/runs?run=<id>`, which opens that run on the Runs page.
-- **Sorting:** the chosen column and direction are kept in local storage under `jobs-sort`.
+- **Sorting:** the chosen column and direction are kept in local storage under `jobs-sort`, and
+  the Statistics page's under `board-statistics-sort`.
 - **Serving:** the build is copied into the api image as `/app/static`. Any path that isn't a file
   and doesn't start with `api/` gets `index.html`, so links such as `/jobs/42` work on reload.
 - **Development:** `npm run dev` in `frontend/` serves the app with hot reload and forwards `/api` to

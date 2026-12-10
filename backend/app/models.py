@@ -280,6 +280,32 @@ class SentPosting(Base):
     link_key: Mapped[str]
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
     sent_at: Mapped[datetime] = mapped_column(default=now)
+    # Where it was found: the feed's name, or "<company> careers" with the watched company whose
+    # board listed it. Unknown for postings sent before 2026-12-10, except boards' ones.
+    source: Mapped[str | None]
+    company_id: Mapped[int | None] = mapped_column(
+        ForeignKey("companies.id", ondelete="SET NULL"), index=True
+    )
+
+
+class BoardRead(Base):
+    """What a scout run found on a watched company's careers board, for the board statistics."""
+
+    __tablename__ = "board_reads"
+    __table_args__ = (Index("ix_board_reads_company_id_read_at", "company_id", "read_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"))
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    read_at: Mapped[datetime] = mapped_column(default=now)
+    # The board read, which the company may later change.
+    board_kind: Mapped[str]
+    board_slug: Mapped[str]
+    roles: Mapped[int | None]  # None when the board couldn't be read
+    # Roles that name one of the prompt's feed keywords and that Remote from doesn't leave out.
+    for_you: Mapped[int | None]
+    error: Mapped[str | None]
 
 
 class Notification(Base):

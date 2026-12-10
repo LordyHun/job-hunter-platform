@@ -25,6 +25,7 @@ import { Profile } from "./pages/Profile";
 import { Prompts } from "./pages/Prompts";
 import { Runs } from "./pages/Runs";
 import { Schedules } from "./pages/Schedules";
+import { Statistics } from "./pages/Statistics";
 
 const PAGES = [
   { path: "/", label: "Jobs" },
@@ -33,6 +34,7 @@ const PAGES = [
   { path: "/runs", label: "Runs" },
   { path: "/notifications", label: "Notifications" },
   { path: "/companies", label: "Companies" },
+  { path: "/statistics", label: "Statistics" },
   { path: "/profile", label: "Profile" },
 ];
 
@@ -125,6 +127,7 @@ function Shell({ account }: { account: Account }) {
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/companies" element={<Companies />} />
           <Route path="/companies/:key" element={<Company />} />
+          <Route path="/statistics" element={<Statistics />} />
           <Route path="/profile" element={<Profile account={account} />} />
           <Route path="*" element={<Jobs />} />
         </Routes>
