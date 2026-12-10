@@ -44,7 +44,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 365 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 366 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -98,6 +98,16 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-10
+
+- **Boards claim their earlier sends.** The Statistics page's first real run showed a watched
+  Greenhouse board with roles for you and 0 sent: its postings link to the company's own site,
+  so the migration's link-key backfill couldn't match the 12 sent earlier. Now every board read
+  links sent postings with no source or company whose key the board still lists
+  (`_claim_earlier_sends`). A feed's send, which has a source, and other users' sends stay as
+  they were. Verified: ruff, mypy and 366 tests pass (1 new), and three checks each undid one
+  piece (the claim, the source condition, the user condition) and saw the test fail. A
+  read-only dry run on a real install read every watched board: 12 of 46 unlinked sends would
+  be linked, all that board's; the rest came from feeds.
 
 - **Statistics page for watched careers boards.** At the owner's request, after a look at their
   install showed newly watched boards gave few jobs and nothing said which boards were worth it,
