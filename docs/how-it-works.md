@@ -77,6 +77,14 @@ A company is in the list once you save it or have a job from it. Jobs belong to 
 name, read the way [duplicates](#how-duplicates-are-spotted) are, so "Acme Ltd" and "ACME" are
 one company. The scout never writes anything on a company.
 
+A job whose posting is on a careers board the app reads (Ashby, Greenhouse, Lever, Personio,
+Teamtailor or Workable, including a board shown inside the company's own page once a check has
+found it) has **Watch careers board** on its page. It saves the company with that board, and from
+then on every scout run reads it and sends the AI each of its roles that names a feed keyword,
+once. It is the quickest way to watch the companies behind jobs you find yourself. Once a
+company's board is watched, the button reads **Board watched** and opens the company's page, where
+**Edit** changes or clears the board.
+
 - **Edit** changes every field: name, website, careers board to watch, what they do,
   headquarters, size, a rating, notes, and whether it is excluded. A new name moves the company's
   jobs to it. It is refused when another company already has that name, or when both names have a

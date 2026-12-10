@@ -83,6 +83,7 @@ export function Job() {
           )}
           <ReadWithAi job={job} />
           <PostingSwitch job={job} />
+          <WatchBoard job={job} />
           <ExcludeCompany job={job} />
           <StatusSelect job={job} />
         </Group>
@@ -186,6 +187,52 @@ function PostingSwitch({ job }: { job: JobDetail }) {
             </Button>
           </Stack>
         </form>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+// Offered when the posting is on a careers board the app reads, and undone on the company's page.
+function WatchBoard({ job }: { job: JobDetail }) {
+  const send = useSend();
+  const [opened, { toggle, close }] = useDisclosure(false);
+
+  if (job.company_excluded) return null;
+  if (job.company_board) {
+    return (
+      <Button component={Link} to={companyPath(job.company_key)} variant="light">
+        Board watched
+      </Button>
+    );
+  }
+  if (!job.posting_board) return null;
+  const body = { name: job.company, board_url: job.posting_board };
+  return (
+    <Popover opened={opened} onChange={close} position="bottom-end" withArrow>
+      <Popover.Target>
+        <Button variant="default" onClick={toggle}>
+          Watch careers board
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs" w={280}>
+          <Text size="sm">
+            Scout runs will read{" "}
+            <Anchor href={job.posting_board} target="_blank" rel="noreferrer">
+              {job.company}'s careers board
+            </Anchor>{" "}
+            and send the AI each of its roles that names your feed keywords, once.
+          </Text>
+          <Text size="xs" c="dimmed">
+            You can stop watching it on the company's page.
+          </Text>
+          <Button
+            loading={send.isPending}
+            onClick={() => send.mutate({ path: "/companies", body }, { onSuccess: close })}
+          >
+            Watch careers board
+          </Button>
+        </Stack>
       </Popover.Dropdown>
     </Popover>
   );
