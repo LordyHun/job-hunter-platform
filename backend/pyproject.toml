@@ -35,7 +35,7 @@ package = false
 
 [tool.uv.sources]
 # The owner's CV renderer, pinned to a commit. A tarball needs no git in the image.
-cv-generator = { url = "https://github.com/LordyHun/cv-gen/archive/07a05cb3175d6ba5f79c728f2a58edccf70aec98.tar.gz" }
+cv-generator = { url = "https://github.com/LordyHun/cv-gen/archive/c93146a58d5efa14dba3bcc0422e0f08262ef68b.tar.gz" }
 
 [tool.ruff]
 line-length = 100

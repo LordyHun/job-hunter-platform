@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.15"
 
 [[package]]
@@ -261,13 +261,13 @@ wheels = [
 [[package]]
 name = "cv-generator"
 version = "0.1.0"
-source = { url = "https://github.com/LordyHun/cv-gen/archive/07a05cb3175d6ba5f79c728f2a58edccf70aec98.tar.gz" }
+source = { url = "https://github.com/LordyHun/cv-gen/archive/c93146a58d5efa14dba3bcc0422e0f08262ef68b.tar.gz" }
 dependencies = [
     { name = "markdown" },
     { name = "tinycss2" },
     { name = "weasyprint" },
 ]
-sdist = { hash = "sha256:8a2774422c8348de61d2ee8307a2ab985f7d5d5b63a3ef7c980a915dc0ea552b" }
+sdist = { hash = "sha256:fcf66a5becb6ef98fb6cb751f8593049eb1a19916d04c74a0c75144e2a9df07b" }
 
 [package.metadata]
 requires-dist = [
@@ -479,7 +479,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20" },
     { name = "croniter", specifier = ">=7.0" },
-    { name = "cv-generator", url = "https://github.com/LordyHun/cv-gen/archive/07a05cb3175d6ba5f79c728f2a58edccf70aec98.tar.gz" },
+    { name = "cv-generator", url = "https://github.com/LordyHun/cv-gen/archive/c93146a58d5efa14dba3bcc0422e0f08262ef68b.tar.gz" },
     { name = "fastapi", specifier = ">=0.165" },
     { name = "httpx", specifier = ">=0.29" },
     { name = "itsdangerous", specifier = ">=2.2" },

@@ -45,7 +45,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step.
 
-**Verified:** 368 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 369 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -99,6 +99,19 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-10
+
+- **Tailored CVs keep highlights' places among the bullet points (pull request 60).** cv-gen's
+  fix (its pull request 3, `c93146a`): a highlight placed among a job's bullet points that page 1 also shows
+  used to be skipped before it was placed, so the bullets after it moved up one place. The app
+  now pins `c93146a` (`uv.lock` regenerated with uv 0.13.13, which also wrote lock revision 5;
+  nothing else changed). `tailoring._later_page` dropped those highlights' positions itself, which
+  caused the same shift whatever cv-gen did, so it now keeps every position for a highlight that
+  exists and lets cv-gen leave out what page 1 shows. The tailoring prompt says so, so the AI can
+  keep the base template's positions. Verified: ruff, mypy and 367 tests pass (1 new: two
+  positioned highlights, page 1 showing the first, checked in cv-gen's markdown), and the new
+  test failed both with `main`'s `tailoring.py` and with the old cv-gen pin. Not tried: a real
+  tailoring run, or a PDF in the browser. Moved onto main after pull request 59, where ruff,
+  mypy and 369 tests pass. Not deployed.
 
 - **Watch a company's careers board from a job's page.** At the owner's request, after a
   read-only look at their install showed that the boards added the day before gave little, and
