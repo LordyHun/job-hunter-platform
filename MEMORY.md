@@ -101,6 +101,16 @@ Newest first.
 
 ### 2026-12-11
 
+- **Issues tidied after a review of the open ones.** At the owner's request, closed issue 2 (the
+  data moved to the Pi on 2026-12-07), 15 and 24 (pull request 44; how a longer profile changes
+  plan usage was never measured) and 22 (a comment lists the sources added and those left out,
+  with reasons); their cards moved to Done. Commented on issue 3 (no copies off the Pi yet), 7
+  (no real firing in this Mac's transcripts, and one "Hook script appears to be missing" in a
+  session whose project folder was a scratch workspace) and 23 (its text doesn't match the work
+  done). Still open from the review: issue 9 is off (Dependabot alerts disabled, code scanning
+  not set up), and issues 45, 46 and 50 aren't on the project board. The personal-term scan of
+  the comments found nothing.
+
 - **Rule: a feature change updates its docs and the README's tour.** At the owner's request,
   added to `AGENTS.md`'s rules: the README (its list, tour and setup sections), `how-it-works.md`,
   `architecture.md` and the screenshots in `docs/images/` change with the feature they describe,
