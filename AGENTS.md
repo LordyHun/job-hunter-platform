@@ -29,6 +29,12 @@ the Claude and Codex command-line tools on the owner's own subscriptions. Start 
 - **Don't send the project's name or the owner's details to outside services,** for example in a
   User-Agent or a client name.
 - **Schema changes need a new Alembic migration.** Never edit one that has been applied.
+- **A feature change updates its docs and the README's tour in the same change.** When a feature
+  is added, changed or removed, bring up to date what describes it: the README (the list at the
+  top, the tour and, when setup changes, the setup sections), `docs/how-it-works.md` and
+  `docs/architecture.md` (diagrams, tables, data formats and the HTTP API). Retake the screenshots
+  in `docs/images/` that no longer match the page, and add one for a new page. Screenshots come
+  from a test copy with made-up data, never from the owner's install.
 - **Commit and push only when asked.**
 - **Delete a branch once its pull request is merged,** on GitHub and locally:
   `git push origin --delete <branch>`, then `git branch -d <branch>`. Keep it only while another

@@ -99,6 +99,14 @@ browser are left for the AI. One user until API keys are supported.
 
 Newest first.
 
+### 2026-12-11
+
+- **Rule: a feature change updates its docs and the README's tour.** At the owner's request,
+  added to `AGENTS.md`'s rules: the README (its list, tour and setup sections), `how-it-works.md`,
+  `architecture.md` and the screenshots in `docs/images/` change with the feature they describe,
+  and screenshots come from a test copy with made-up data. Not checked: whether the docs match the
+  code today.
+
 ### 2026-12-10
 
 - **A tour of the app in the README, with screenshots (pull request 61).** At the owner's request,
