@@ -1,7 +1,10 @@
+import re
+
 import pytest
 
-from app.links import clean_link, link_key
+from app.links import _job_page, clean_link, link_key
 from app.sources import web_link
+from app.time_limits import time_limit
 
 ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
@@ -141,3 +144,23 @@ def test_tracking_parameters_are_removed(link, clean):
 def test_a_name_that_cannot_be_looked_up_is_not_a_web_link(link):
     assert web_link(link) is None
     assert clean_link(link) == link
+
+
+@pytest.mark.parametrize(
+    "part",
+    ["jobs", "careers", "open-positions", "job-details.aspx", "o", "about", "", "Jobs", "job1",
+     "team", "roles.html", "-job-", "oo", "vacancies_2026", "rolex"],
+)  # fmt: skip
+def test_job_pages_are_found_as_they_always_have(part):
+    # Saved link keys were made with this pattern, so they must still match.
+    before = re.compile(
+        r"[a-z._-]*(?:career|job|opening|opportunit|position|posting|requisition|role|vacanc)"
+        r"[a-z._-]*|o"
+    )
+    assert _job_page(part) == (before.fullmatch(part) is not None)
+
+
+def test_a_long_link_is_quick():
+    part = "job-" * 50_000 + "!"
+    with time_limit(2, TimeoutError("link_key took too long")):
+        assert link_key(f"https://acme.test/{part}/{part}") is None

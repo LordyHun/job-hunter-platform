@@ -7,11 +7,11 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urlencode, urlunsplit
 from app.sources import web_link
 from app.sources.career_boards import board_from_url, posting_from_url
 
-# A page that lists or describes jobs, such as /jobs, /open-positions or /job-details.aspx
-JOB_PAGE = re.compile(
-    r"[a-z._-]*(?:career|job|opening|opportunit|position|posting|requisition|role|vacanc)[a-z._-]*"
-    r"|o"
-)
+# A page that lists or describes jobs, such as /jobs, /open-positions or /job-details.aspx: a
+# name of these characters with one of these words in it, or "o". Two checks rather than one
+# pattern with the word in the middle, whose time grows with the square of the name's length.
+PAGE_NAME = re.compile(r"[a-z._-]*")
+JOB_WORD = re.compile(r"career|job|opening|opportunit|position|posting|requisition|role|vacanc")
 # One person's job: /careers/data-engineer is a posting, but /careers/engineering is not.
 JOB_TITLE = re.compile(
     r"(?:accountant|administrator|advis[eo]r|advocate|agent|analyst|architect|assistant|associate"
@@ -86,7 +86,7 @@ def link_key(url: str | None) -> str | None:
     page = "/".join([host, *path])
     if _has_posting_id(host, path) or _ends_in_job_title(host, path):
         return page
-    job_page = any(JOB_PAGE.fullmatch(part) for part in path) and path[-1] not in GROUPS
+    job_page = any(_job_page(part) for part in path) and path[-1] not in GROUPS
     query = parse_qsl(link.query.lower())
     ids = [
         (name, value)
@@ -100,9 +100,13 @@ def link_key(url: str | None) -> str | None:
     return f"{page}?{urlencode(sorted(ids + company))}"
 
 
+def _job_page(part: str) -> bool:
+    return part == "o" or bool(PAGE_NAME.fullmatch(part) and JOB_WORD.search(part))
+
+
 def _has_posting_id(host: str, path: list[str]) -> bool:
     """Whether an id follows the last job page, as in /jobs/view/12345."""
-    pages = [i for i, part in enumerate(path) if JOB_PAGE.fullmatch(part)]
+    pages = [i for i, part in enumerate(path) if _job_page(part)]
     if not pages and "jobs" not in host:
         return False
     return any(
@@ -115,7 +119,7 @@ def _ends_in_job_title(host: str, path: list[str]) -> bool:
     """Whether a careers site's link ends like /careers/senior-engineer."""
     *pages, last = path or [""]
     return (
-        ("career" in host or "jobs" in host or any(JOB_PAGE.fullmatch(page) for page in pages))
+        ("career" in host or "jobs" in host or any(_job_page(page) for page in pages))
         and not GROUPS.intersection(pages[-1:])
         and JOB_TITLE.search(last) is not None
         and not ABOUT_JOBS.search(last)

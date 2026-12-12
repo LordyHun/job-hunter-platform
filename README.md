@@ -345,6 +345,13 @@ On pushes to `main` and on pull requests, [GitHub Actions](.github/workflows/ci.
 checks and the tests, builds the images and checks that the app starts. It runs on arm64, like the
 Pi, and needs no secrets.
 
+GitHub's own security checks are turned on in the repository's settings, with no files here:
+CodeQL's default setup scans the Python, TypeScript and workflow code on pushes to `main`, on pull
+requests and once a week, and Dependabot alerts on known vulnerabilities in the packages locked in
+`backend/uv.lock` and `frontend/package-lock.json` and in the workflow's actions. The base images
+and the two AI tools installed in the `Dockerfile` aren't covered. Secret scanning and push
+protection are on too.
+
 For live frontend changes, run `npm install` and `npm run dev` in `frontend/` while the containers
 are up. After changing `backend/app/models.py`, create a migration:
 

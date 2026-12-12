@@ -44,9 +44,10 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - A README with a tour of every page and screenshots of a made-up copy, docs in `docs/`, and
   these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
-  start-up check on arm64. No deployment step.
+  start-up check on arm64. No deployment step. In the repository's settings: CodeQL's default
+  setup (Python, TypeScript, Actions), Dependabot alerts, secret scanning and push protection.
 
-**Verified:** 369 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 397 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -98,6 +99,25 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-12
+
+- **Dependabot alerts and CodeQL on (issue 9).** At the owner's request, turned on through the API
+  in the repository's settings, with no files here: Dependabot alerts, which also turned on the
+  dependency graph (185 packages from `uv.lock`, `package-lock.json` and the workflow's actions),
+  and CodeQL's default setup (Python, JavaScript/TypeScript and Actions, on pushes to `main`, pull
+  requests and weekly). Dependabot's own pull requests (security and version updates) stay off.
+  Not covered: the base images and the two AI CLIs the `Dockerfile` installs. First findings on
+  `707dfaa`: no Dependabot alerts, and five CodeQL alerts, all Python. Four were real: the
+  `\(.*?\)` in `company_key` and links' job-page pattern took time growing with the square of the
+  length (32,000 "(" took 2.4 s, "job-" repeated to 32,000 characters 0.5 s), and both read
+  company names and links from feeds. Both are now linear and give the same results as the old
+  patterns, so saved company and link keys still match. The fifth is a test asserting that the
+  prompt names linkedin.com, not a URL check: dismissed as used in tests, at the owner's go. The
+  README says what the checks cover. Verified: ruff, mypy and 397 tests pass (28 new: both
+  helpers checked against the old patterns, and long hostile input under a 2-second limit), and
+  with the old patterns back the two speed tests fail. Open: the four alerts close once CodeQL
+  scans `main` with the fix.
 
 ### 2026-12-11
 
