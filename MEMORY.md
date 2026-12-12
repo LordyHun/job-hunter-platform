@@ -97,19 +97,19 @@ Newest first.
 
 ### 2026-12-12
 
-- **The work-log hook asks in a real session (issue 7).** In a Claude Code session (2.1.345)
-  started in the main checkout, changing `.claude/settings.json` and ending the turn brought the
-  hook's request, which this entry answers. Before that, the transcripts on the owner's Mac show
-  it ran at about 200 stops in 25 sessions and never asked: those sessions had logged first, or
-  changed files only in worktrees under `.claude/worktrees/`, which the main checkout's git
-  ignores, so the hook can't see them. A request is recorded in the transcript's
-  `stop_hook_summary` under `hookErrors`. The command now runs the script only when it exists, so
-  a session whose project folder is a desktop-app scratch workspace (one on 2026-12-09 got "Hook
-  script appears to be missing") stops quietly; such a session gets no request at all. Verified
-  by piping input to the new command in sh, bash and zsh: it asks for an unlogged change, stays
-  quiet when the hook is already active or the script is missing (a path with a space), and still
-  exits 1 when the script fails. Not known: whether this session ran the new command or the one
-  it loaded at start. Not tried: a scratch-workspace session with the new command.
+- **The work-log hook asks in a real session (issue 7, pull request 62).** In a Claude Code session
+  (2.1.345) started in the main checkout, changing `.claude/settings.json` and ending the turn
+  brought the hook's request, which this entry answers. Before that, the transcripts on the owner's
+  Mac show it ran at about 200 stops in 25 sessions and never asked: those sessions had logged
+  first, or changed files only in worktrees under `.claude/worktrees/`, which the main checkout's
+  git ignores, so the hook can't see them. A request is recorded in the transcript's
+  `stop_hook_summary` under `hookErrors`. The command now runs the script only when it exists, so a
+  session whose project folder is a desktop-app scratch workspace (one on 2026-12-09 got "Hook
+  script appears to be missing") stops quietly; such a session gets no request at all. Verified by
+  piping input to the new command in sh, bash and zsh: it asks for an unlogged change, stays quiet
+  when the hook is already active or the script is missing (a path with a space), and still exits 1
+  when the script fails. Not known: whether this session ran the new command or the one it loaded at
+  start. Not tried: a scratch-workspace session with the new command.
 
 ### 2026-12-11
 
