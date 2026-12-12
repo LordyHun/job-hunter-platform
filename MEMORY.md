@@ -102,11 +102,11 @@ Newest first.
 
 ### 2026-12-12
 
-- **Dependabot alerts and CodeQL on (issue 9, pull request 63).** At the owner's request, turned on through the API
-  in the repository's settings, with no files here: Dependabot alerts, which also turned on the
-  dependency graph (185 packages from `uv.lock`, `package-lock.json` and the workflow's actions),
-  and CodeQL's default setup (Python, JavaScript/TypeScript and Actions, on pushes to `main`, pull
-  requests and weekly). Dependabot's own pull requests (security and version updates) stay off.
+- **Dependabot alerts and CodeQL on (issue 9, pull request 63).** At the owner's request, turned
+  on through the API in the repository's settings, with no files here: Dependabot alerts, which
+  also turned on the dependency graph (185 packages from `uv.lock`, `package-lock.json` and the
+  workflow's actions), and CodeQL's default setup (Python, JavaScript/TypeScript and Actions, on
+  pushes to `main`, pull requests and weekly). Dependabot's own pull requests (security and version updates) stay off.
   Not covered: the base images and the two AI CLIs the `Dockerfile` installs. First findings on
   `707dfaa`: no Dependabot alerts, and five CodeQL alerts, all Python. Four were real: the
   `\(.*?\)` in `company_key` and links' job-page pattern took time growing with the square of the
