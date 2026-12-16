@@ -8,17 +8,19 @@ import pytest
 from sqlalchemy import select
 
 from app import reading
+from app.facts import FACT_RULES
 from app.jobs import add_event, new_job
 from app.models import Job, Notification, Prompt, Run
 from app.pay import set_pay_text
 from app.scout import prompt_builder, worker
 from app.scout.runners import Answer
 from app.scout.schedule import READ
-from app.sources import posting_check, posting_reader
+from app.sources import application_form, posting_check, posting_reader
 from app.sources.career_boards import boards_named_in, embedded_posting, posting_link
 from app.sources.job_data import job_posting_data, structured_posting
 from app.sources.posting_check import check_job, check_posting
 from app.sources.posting_reader import read_posting
+from tests.test_application_form import TERMS, ashby_form
 
 ID = "0b6f7c62-3a43-4c5e-9d8e-2f1a5b7c9d10"
 EMBEDDED = f"https://www.acme.test/careers?ashby_jid={ID}"
@@ -63,7 +65,13 @@ def web(monkeypatch):
         page = web.pages.get(url)
         return (404, url, "") if page is None else (200, url, page)
 
+    def post(url, **_):
+        answer = web.apis.get(url)
+        request = httpx.Request("POST", url)
+        return httpx.Response(404 if answer is None else 200, json=answer, request=request)
+
     monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.setattr(httpx, "post", post)
     monkeypatch.setattr(posting_check, "fetch_public_page", fetch)
     monkeypatch.setattr(posting_reader, "fetch_public_page", fetch)
     return web
@@ -352,6 +360,42 @@ def test_ai_replaces_saved_facts_only_when_it_quotes_the_posting(db, user, web, 
     assert "Remote rules: Remote in Europe (was Worldwide)" in note
     assert "Pay" not in note
     assert "Profile fit: 81" in note
+
+
+def test_ai_can_quote_the_application_form_to_correct_the_contract(db, user, web, ai):
+    web.apis[ASHBY_API] = board(ID)
+    web.apis[application_form.ASHBY] = ashby_form()
+    job = new_job(user.id, "Acme", "Search Engineer", ON_BOARD, source="Remotive", details={})
+    job.contract_type = "Full-time"
+    db.add(job)
+    db.commit()
+    ai.answer(contract_type=fact("Employees only", "We don't offer B2B contracts."))
+    run = read_run(db, user, job_id=job.id)
+    assert run.status == "succeeded", run.error
+    db.refresh(job)
+    assert job.contract_type == "Employees only"
+    assert job.details["Application form"] == TERMS
+    assert TERMS not in (job.posting_text or "")
+    prompt = ai.calls[0].prompt
+    assert "We don't offer B2B contracts." in prompt.split("<posting>")[1]
+    assert FACT_RULES in prompt
+
+    # A form that can't be read changes nothing.
+    del web.apis[application_form.ASHBY]
+    ai.answer(contract_type=fact("Not specified", "Five years of Python"))
+    run = read_run(db, user, job_id=job.id)
+    assert run.status == "succeeded", run.error
+    db.refresh(job)
+    assert job.contract_type == "Employees only"
+    assert job.details["Application form"] == TERMS
+    assert "application_form" not in ai.calls[1].prompt
+
+
+def test_an_embedded_postings_form_is_read_from_its_board(web):
+    web.pages[EMBEDDED] = ASHBY_PAGE
+    web.apis[ASHBY_API] = board(ID)
+    web.apis[application_form.ASHBY] = ashby_form()
+    assert "We don't offer B2B contracts." in read_posting(EMBEDDED).form
 
 
 def test_ai_reads_the_web_when_the_page_cannot_be_read(db, user, web, ai):

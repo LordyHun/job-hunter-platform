@@ -8,14 +8,16 @@ import pytest
 from sqlalchemy import func, select
 
 from app import reading, tailoring
+from app.facts import FACT_RULES
 from app.jobs import add_event, new_job
 from app.models import Company, Job, Notification, Run, now
 from app.pay import set_pay_text
-from app.scout import prompt_builder, worker
+from app.scout import prompt_builder, results, worker
 from app.scout.results import SCHEMA
 from app.scout.runners import Answer, claude, codex
 from app.scout.schedule import POSTING_CHECK, new_run, next_run
 from app.sources import Posting, posting_check
+from tests.test_application_form import ASHBY_TEXT, TERMS
 
 
 def found(**changes) -> dict:
@@ -185,6 +187,33 @@ def test_prompt_has_the_date_but_not_where_you_are(db, user, scout):
     prompt = scout().prompt_text
     assert f"Today is {now().astimezone(ZoneInfo(user.timezone)).date()}." in prompt
     assert user.timezone not in prompt
+
+
+def test_prompt_keeps_the_candidate_out_of_the_facts(scout):
+    prompt = scout().prompt_text
+    assert FACT_RULES in prompt
+    assert "{" not in prompt
+
+
+def test_a_saved_job_keeps_what_its_application_form_says(db, scout, monkeypatch):
+    asked = []
+
+    def form(url: str) -> str:
+        asked.append(url)
+        return ASHBY_TEXT if len(asked) == 1 else ""
+
+    monkeypatch.setattr(results, "read_form", form)
+    contract = "Full-time employee; B2B contracting from Portugal not specified."
+    scout(found(contract_type=contract))
+    [job] = db.scalars(select(Job)).all()
+    assert (job.contract_type, job.details["Application form"]) == ("Full-time employee", TERMS)
+    assert job.details["Evidence"] == "Read the posting"
+
+    # Found again, when neither the form nor the AI says anything.
+    scout(found(contract_type="Not stated"))
+    db.refresh(job)
+    assert (job.contract_type, job.details["Application form"]) == ("Full-time employee", TERMS)
+    assert asked == ["https://acme.test/jobs/12345"] * 2
 
 
 def test_web_text_cannot_leave_its_prompt_section(db, user, scout):

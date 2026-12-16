@@ -89,6 +89,7 @@ backend/
     cv_render.py         a CV as PDF, through cv-gen
     tailoring.py         asking the AI to pick a CV's items for one job
     reading.py           reading one job's posting and scoring it, for Add job and Read with AI
+    facts.py             what a job's facts may say: only what the posting says
     pay.py               pay as a range: reading pay text, euros per year, pay fit
     board_stats.py       the Statistics page's figures: watched boards and where jobs come from
     cli.py               create-user, import and import-cv commands
@@ -109,6 +110,7 @@ backend/
       career_boards.py   Ashby, Greenhouse, Lever, Personio, Teamtailor, Workable
       posting_check.py   checks without AI, and finding the board behind an embedded posting
       posting_reader.py  one posting from its link: its board, its page's job data or text
+      application_form.py  the questions on a posting's application form
       closed_notice.py   "this job is closed" text
   migrations/            Alembic
   tests/
@@ -569,6 +571,9 @@ replacing the whole object.
 | Key | Written by |
 |---|---|
 | `Evidence` | the scout: what it verified, and on which pages |
+| `Application form` | the scout and read runs: what the application form says about how you'd be hired, word for word. Shown under Contract |
+| `Matched skills`, `Missing`, `Seniority` | the scout and read runs: the latest profile fit's details |
+| `Level`, `Must have`, `Nice to have` | read runs |
 | any other key | the import: tracker columns without a column of their own, by their header |
 
 ```json
@@ -676,6 +681,7 @@ ordered so the model writes its evidence before its score.
 |---|---|
 | `jobs[].url` | Must be http or https. Checked once more without AI, and skipped if gone |
 | `jobs[].listed_posting` | The posting's `number` in `new_postings`. Gives the job that feed's name and link as its source |
+| `jobs[].contract_type` | Parts that only say what the posting leaves out, such as "not specified", are dropped (`facts.stated`) |
 | `jobs[].posted_on` | `YYYY-MM-DD`. Anything else is ignored |
 | `jobs[].pay` | Figures, an ISO 4217 currency and a period make the advertised range, saved with its value in euros per year. Anything less, such as figures without a currency, goes into `pay_notes` with the notes. Known pay is never replaced with none. When the AI gives no pay, a `new_postings` pay text is read instead |
 | `jobs[].profile_fit` | Clamped to 0 to 100. Only skills, experience and seniority: pay, location and the company don't count |
@@ -736,17 +742,35 @@ empty fields.
 
 The prompt has the chosen prompt's body, if any, the candidate sections as in a scout prompt, and
 one `<posting>` data section escaped like the scout's, with at most 15,000 characters of the
-posting's text. With text the AI gets no tools; without it, web search and the blocked-site rules.
-The answer follows `reading.SCHEMA`: `company`, `title`, the facts `remote_rules`,
-`contract_type`, `posted_on` and `level` as `{value, quote}`, `pay` as the scout's with a `quote`,
-`must_have`, `nice_to_have`, and the scout's `evidence`, `matched_skills`, `missing_requirements`,
-`seniority_fit`, `profile_fit_rationale` and `profile_fit`. Pay's figures and its notes are each a
-fact.
+posting's text and, in `application_form`, its form's questions. With text the AI gets no tools;
+without it, web search and the blocked-site rules. The answer follows `reading.SCHEMA`: `company`,
+`title`, the facts `remote_rules`, `contract_type`, `posted_on` and `level` as `{value, quote}`,
+`pay` as the scout's with a `quote`, `must_have`, `nice_to_have`, and the scout's `evidence`,
+`matched_skills`, `missing_requirements`, `seniority_fit`, `profile_fit_rationale` and
+`profile_fit`. Pay's figures and its notes are each a fact.
 
 A fact replaces a saved value only when its quote, compared without case, spacing or curly quotes,
-is in the posting's text. `level`, `must_have` and `nice_to_have` go into `details` as `Level`,
-`Must have` and `Nice to have`. Changes are listed in one `details_updated` event by `AI`. A
-company or title that differs from the saved one is a warning in the run's `error`.
+is in the posting's text or its form. `level`, `must_have` and `nice_to_have` go into `details` as
+`Level`, `Must have` and `Nice to have`. Changes are listed in one `details_updated` event by `AI`.
+A company or title that differs from the saved one is a warning in the run's `error`.
+
+### Application forms
+
+`sources/application_form.py` reads the questions on one posting's application form, and the notes
+under them, as plain text with one per line, at most 5,000 characters. A scout run reads it for
+each job it saves, and a read run for the posting it reads.
+
+| Board | Read from |
+|---|---|
+| Greenhouse | The board API's job, with `questions=true` |
+| Ashby | The GraphQL address its own application page uses, as the job board API has no form. `robots.txt` disallows `/api/` there, so it is asked only once per saved or read job |
+
+`hiring_terms` keeps the sentences that name contractors, freelancers, B2B, direct or permanent
+employment or an employer of record, without questions, as `details["Application form"]`. A form
+that can't be read is logged and leaves the job as it was.
+
+`app/facts.py` has the rule both prompts give for `remote_rules`, `contract_type` and the pay notes:
+only what the posting says, the same for any reader, and nothing about the candidate.
 
 ### Profile fit history
 

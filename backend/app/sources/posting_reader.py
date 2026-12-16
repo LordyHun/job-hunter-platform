@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from app.sources import Posting, plain_text
+from app.sources.application_form import read_form
 from app.sources.blocked_sites import is_blocked
 from app.sources.career_boards import posting_from_url
 from app.sources.job_data import job_posting_data, structured_posting
@@ -29,6 +30,7 @@ class ReadPosting:
     posting: Posting | None = None
     text: str = ""
     contract_type: str = ""
+    form: str = ""  # the questions on its application form
     board_url: str | None = None  # for a board shown inside the company's own page
     how: str = ""  # for the run's summary
     problems: list[str] = field(default_factory=list)
@@ -52,13 +54,16 @@ def read_posting(url: str) -> ReadPosting:
             (p for p in on_board or [] if p.board_id.lower() == posting_id.lower()), None
         )
         if posting:
-            return _from_posting(posting, how="its career board")
+            read = _from_posting(posting, how="its career board")
+            read.form = read_form(url)
+            return read
         problem = "The career board couldn't be read" if on_board is None else "Not on its board"
         return ReadPosting(problems=[problem])
     if found_embedded := find_on_board(url, boards):
         board_url, posting = found_embedded
         read = _from_posting(posting, how="the career board shown on the page")
         read.board_url = board_url
+        read.form = read_form(board_url)
         return read
     return _from_page(url)
 
