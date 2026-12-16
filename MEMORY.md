@@ -112,8 +112,9 @@ Newest first.
   prompt names linkedin.com, not a URL check: dismissed as used in tests, at the owner's go. The
   README says what the checks cover. Verified: ruff, mypy and 397 tests pass (28 new: both helpers
   checked against the old patterns, and long hostile input under a 2-second limit), and with the old
-  patterns back the two speed tests fail. Open: the four alerts close once CodeQL scans `main` with
-  the fix.
+  patterns back the two speed tests fail. Merged as `30ec605` on 2026-12-16, where CodeQL's scan of
+  `main` closed the four alerts, and deployed: on the install, every saved company key still
+  matches, the old and new job-page checks agree on every saved link, and 200,000 "(" take 0.01 s.
 
 - **The work-log hook asks in a real session (issue 7, pull request 62).** In a Claude Code session
   (2.1.345) started in the main checkout, changing `.claude/settings.json` and ending the turn
