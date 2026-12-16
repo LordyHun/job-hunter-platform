@@ -233,7 +233,7 @@ The prompt is built from your own text plus sections the app adds:
 |---|---|
 | Your prompt | The text from the Prompts page |
 | About the candidate | Your preferences, then a summary of your detailed profile: headline, summary, skills, highlights, and each job that isn't hidden with its technologies and bullet points. Never your contact details or wording variants |
-| How to work | Today's date, the search window, and rules: return only roles that fit, confirm each on the employer's own page, never open LinkedIn or levels.fyi, use null for anything unverified |
+| How to work | Today's date, the search window, and rules: return only roles that fit, confirm each on the employer's own page, never open LinkedIn or levels.fyi, use null for anything unverified, and keep remote rules, contract and pay notes to what the posting says, without what it leaves out or anything about you |
 | `excluded_companies` | Companies you excluded |
 | `known_jobs` | Your 150 newest jobs with their links, so the AI doesn't return them again. Jobs a check removed are left out, so a role advertised again can be found. A posting under another link, such as the remote twin of an office role, is judged on its own |
 | `jobs_to_recheck` | Up to 10 jobs whose pages the free check couldn't read |
@@ -258,6 +258,14 @@ Otherwise:
 - **A job you already have** is updated. New facts such as pay replace old ones, but a known fact is
   never replaced with "unknown". If its posting had been removed, it reopens with the new link.
 - **A new job** is saved with status New and a "Found" entry on its timeline.
+
+A contract such as "Employee; contract terms not specified" is saved as "Employee".
+
+For a job on Ashby or Greenhouse, code also reads the questions on its application form, since some
+companies only say there that they don't hire contractors. What the form says about contractors,
+B2B or direct employment shows word for word as **Application form** under the contract on the
+job's page. Only a saved job's form is read, never a whole board's, and a form that can't be read
+changes nothing. Ashby's `robots.txt` asks crawlers to stay off the address the form comes from.
 
 Recheck answers update the posting status of those jobs. Each job counts once per run, however
 often the answer repeats it.
@@ -487,15 +495,16 @@ judged by, or your profile alone. The app remembers your last choice.
    Greenhouse board shown inside the company's own page, the board is found as posting checks find
    it), else from the job data many job pages carry for search engines, else from the page's
    text. Company, title, location, pay, contract, posting date and the posting's text fill in
-   whatever the job doesn't have yet.
-2. The AI then reads the posting's text and returns its facts (remote rules, pay, contract, posted
-   date and level, each with the posting's own words as a quote), its must-have and nice-to-have
-   requirements, and a profile fit with reasons, as the scout does. It gets web search only when no
-   posting text could be read.
-3. A fact the AI quotes replaces a saved one, but only if the quote is really in the posting's
-   text. A fact without a quote only fills in an empty field. Company and title never change: if
-   the posting names them differently, the run says so. Your own fields are never touched. The
-   timeline gets a "Details updated" entry listing each change and the old value.
+   whatever the job doesn't have yet. The questions on an Ashby or Greenhouse application form are
+   read too, as in a scout run.
+2. The AI then reads the posting's text and the form's questions, and returns its facts (remote
+   rules, pay, contract, posted date and level, each with the posting's own words as a quote), its
+   must-have and nice-to-have requirements, and a profile fit with reasons, as the scout does. It
+   gets web search only when no posting text could be read.
+3. A fact the AI quotes replaces a saved one, but only if the quote is really in the posting's text
+   or its application form. A fact without a quote only fills in an empty field. Company and title
+   never change: if the posting names them differently, the run says so. Your own fields are never
+   touched. The timeline gets a "Details updated" entry listing each change and the old value.
 
 Adding a link that is already saved reads that job again. If neither code nor the AI can tell the
 company and title, the run fails and says to add the job with them.

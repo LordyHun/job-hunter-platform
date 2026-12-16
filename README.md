@@ -65,8 +65,8 @@ Everything about one job:
   import. Entries made by a run link to it.
 - **Posting buttons.** **Mark as removed** for a page that stays up after the role is filled,
   and **Mark as open** to undo it. Checks and scout runs leave your word alone.
-- **The facts:** pay and pay notes, how the pay fit was worked out, remote rules, contract and
-  where the job came from.
+- **The facts:** pay and pay notes, how the pay fit was worked out, remote rules, contract, what
+  the application form says about hiring contractors, and where the job came from.
 - **Exclude company,** so the scout never brings its jobs again, and **Watch careers board**
   (below, under [Companies](#companies)).
 

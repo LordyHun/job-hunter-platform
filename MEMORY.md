@@ -4,7 +4,7 @@ Shared memory for agents working on this repository: where the project stands, t
 it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
 install and data go in the git-ignored `private/MEMORY.md`.
 
-## Current state (2026-12-12)
+## Current state (2026-12-16)
 
 **Built**
 
@@ -41,13 +41,15 @@ install and data go in the git-ignored `private/MEMORY.md`.
   without its jobs. A **Statistics** page (2026-12-10) shows how each watched careers board does
   and where all jobs come from, and a job whose posting is on a supported careers board offers
   **Watch careers board** on its page (2026-12-10).
+- What a saved job's application form says about contractors, on Ashby and Greenhouse (issue 64,
+  2026-12-16), shown under its contract. Facts say only what the posting says.
 - A README with a tour of every page and screenshots of a made-up copy, docs in `docs/`, and
   these agent files.
 - CI in `.github/workflows/ci.yml`: ruff, mypy, tests, Biome on the frontend, image build and a
   start-up check on arm64. No deployment step. In the repository's settings: CodeQL's default
   setup (Python, TypeScript, Actions), Dependabot alerts, secret scanning and push protection.
 
-**Verified:** 397 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 429 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -95,6 +97,31 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-16
+
+- **Application forms, and facts that are only about the posting (issue 64).** The owner found a
+  job whose contract read "Full-time employee; arrangement for ... B2B contracting not specified",
+  while its application form says there are no B2B contracts. Two causes. The form is in neither
+  Ashby's job board API nor the page's HTML. And nothing told the AI to keep the candidate out of
+  the facts. `sources/application_form.py` now reads the form's questions for each job a scout
+  run saves and each posting a read run reads, never for whole boards: from Greenhouse's board
+  API (`questions=true`), and for Ashby from the GraphQL address its own application page uses.
+  Ashby's `robots.txt` disallows `/api/`; its terms, privacy and security pages say nothing about
+  automated access, and the owner chose to read the forms unless that is outright forbidden. The
+  form's statements about contractors, B2B or direct employment are kept word for word in
+  `details["Application form"]`, shown under Contract. Read with AI gets the whole form and can
+  quote it. `app/facts.py` has the rule both prompts now give (remote rules, contract and pay
+  notes are only what the posting says, nothing about the candidate or their countries), and
+  `stated` drops "not specified" parts from a contract, whatever the AI answers. No migration.
+  Verified: ruff, mypy, Biome, `tsc` and 429 tests pass (32 new), and twelve checks each undid one
+  piece and saw a test fail. One real Ashby form and one real Greenhouse form were read by the new
+  code. The same two postings went to Codex three times with the old scout prompt and three times
+  with the new one, without web search: the old one wrote that the candidate's country "is listed
+  as eligible" in remote rules once, the new one never did, though its evidence named the country
+  once. In the browser on a made-up copy, the job page showed "Full-time employee" and the form's
+  words under it. Not tried: a whole scout run, or Read with AI with a real AI. Saved jobs keep
+  their old facts until Read with AI is used on them.
 
 ### 2026-12-12
 

@@ -8,12 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.facts import CONTRACT, stated
 from app.identity import company_key
 from app.jobs import add_event, find_job, new_job, record_check, record_score
 from app.links import link_key
 from app.models import Company, Job, Run, now
 from app.pay import PayAnswer, save_answer, set_pay_text
 from app.sources import Posting, posting_check, web_link
+from app.sources.application_form import DETAIL, hiring_terms, read_form
 
 # OpenAI's strict mode needs every field to be required, so there are no defaults here:
 # facts that may be unknown are "or null" instead. It also writes fields in this order,
@@ -29,7 +31,7 @@ class FoundJob(BaseModel):
     listed_posting: int | None = Field(description="Its number in new_postings, else null")
     remote_rules: str | None = Field(description="Where the employee may work from")
     pay: PayAnswer
-    contract_type: str | None
+    contract_type: str | None = Field(description=CONTRACT)
     posted_on: str | None = Field(description="YYYY-MM-DD")
     evidence: str = Field(description="What you verified, and on which pages")
     matched_skills: list[str] = Field(description="The candidate's skills the role asks for")
@@ -147,7 +149,7 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
     # Never replace a known fact with "unknown".
     facts = {
         "remote_rules": found.remote_rules,
-        "contract_type": found.contract_type
+        "contract_type": stated(found.contract_type)
         or ("freelance or contract" if listed and listed.contract else None),
         "posted_on": _date(found.posted_on),
     }
@@ -167,6 +169,8 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
         ],
     }
     job.details = {**job.details, "Evidence": found.evidence, **judged}
+    if terms := hiring_terms(read_form(found.url)):
+        job.details = {**job.details, DETAIL: terms}
     record_score(job, found.profile_fit, found.profile_fit_rationale, "scout", run, judged)
     db.flush()  # so a duplicate later in the same answer finds this job
     return None

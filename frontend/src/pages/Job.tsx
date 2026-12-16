@@ -42,17 +42,19 @@ export function Job() {
   if (error) return <Text>{error.message}</Text>;
   if (!job) return <Loader />;
 
+  const { "Application form": applicationForm, ...details } = job.details;
   const facts = {
     Pay: formatPay(job),
     "Pay notes": job.pay_notes,
     "Pay fit": account ? explainPayFit(job, account) : "",
     Remote: job.remote_rules,
     Contract: job.contract_type,
+    "Application form": applicationForm,
     Posted: formatDate(job.posted_on),
     "Last checked": formatTime(job.last_checked_at),
     "Last updated": formatTime(job.updated_at),
     "Why the profile fits": job.profile_fit_rationale,
-    ...job.details,
+    ...details,
   };
 
   return (

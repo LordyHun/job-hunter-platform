@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import cv_profile
+from app.facts import FACT_RULES
 from app.identity import company_key
 from app.jobs import find_job
 from app.links import link_key
@@ -55,6 +56,9 @@ Find the employer's own posting instead, or leave the role out.
 - Judge profile fit against the candidate's experience and skills above. A requirement the \
 candidate doesn't meet lowers the score most. Pay, location and the company don't count.
 - Give pay only as the role publishes it. Never estimate it.
+{fact_rules}
+- Whether a role is open to the candidate decides if you return it. Only when the posting \
+gives a reason for doubt, say so in evidence, once.
 - Postings with "kind": "contract project" are freelance or contract projects, often \
 advertised by a broker. For them the broker counts as the company, its posting as the \
 employer's page, and contract_type is the kind of contract. Their pay is usually an hourly or \
@@ -123,6 +127,7 @@ def build_prompt(db: Session, run: Run) -> Brief:
 
     text = TEMPLATE.format(
         body=prompt.body.strip(),
+        fact_rules=FACT_RULES,
         blocked=f"{', '.join(BLOCKED_DOMAINS[:-1])} or {BLOCKED_DOMAINS[-1]}",
         profile=user.profile.strip() or "Nothing provided.",
         experience=(
