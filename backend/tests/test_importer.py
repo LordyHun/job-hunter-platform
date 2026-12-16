@@ -54,7 +54,7 @@ def test_import_merges_duplicates_and_can_run_twice(db, user, tmp_path):
         assert jobs["Bolt"].url is None  # its rows disagree about the link
     companies = {c.name: c.excluded for c in db.scalars(select(Company))}
     assert companies == {"Acme": False, "Cost Co": True}
-    assert user.profile == "Core strengths: Python"
+    assert user.preferences == "Core strengths: Python"
 
 
 def test_prompt_import_drops_workbook_instructions(db, user, tmp_path):

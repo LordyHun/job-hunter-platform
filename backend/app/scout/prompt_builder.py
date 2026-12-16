@@ -37,7 +37,7 @@ TEMPLATE = """\
 
 # About the candidate
 
-{profile}
+{preferences}
 
 {experience}
 
@@ -129,7 +129,7 @@ def build_prompt(db: Session, run: Run) -> Brief:
         body=prompt.body.strip(),
         fact_rules=FACT_RULES,
         blocked=f"{', '.join(BLOCKED_DOMAINS[:-1])} or {BLOCKED_DOMAINS[-1]}",
-        profile=user.profile.strip() or "Nothing provided.",
+        preferences=user.preferences.strip() or "Nothing provided.",
         experience=(
             f"## Experience and skills\n\n{cv_profile.digest(detailed)}" if detailed else ""
         ),

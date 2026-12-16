@@ -551,6 +551,6 @@ skipped.
   row's last-checked date.
 - Rows marked "exclude" or "do not reintroduce" make their company excluded. Other companies whose
   links are on a supported career board are watched.
-- The profile sheet becomes your profile, if you don't have one yet.
+- The profile sheet becomes your preferences, if you haven't written any yet.
 - The prompt is imported without its instructions for maintaining the spreadsheet, which the app
   now does itself.

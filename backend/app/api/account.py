@@ -26,14 +26,14 @@ class Account(BaseModel):
 
     username: str
     timezone: str
-    profile: str
+    preferences: str
     pay_minimum: int | None
     pay_target: int | None
 
 
 class AccountUpdate(BaseModel):
     timezone: str
-    profile: str
+    preferences: str
     # Gross euros per year. A form sends an empty field as "".
     pay_minimum: Annotated[Annotated[int, Field(ge=0)] | None, BeforeValidator(_blank_is_none)] = (
         None
@@ -79,7 +79,7 @@ def get_account(user: CurrentUser) -> Account:
 
 @router.put("/account")
 def update_account(body: AccountUpdate, user: CurrentUser, db: Db) -> Account:
-    user.profile = body.profile
+    user.preferences = body.preferences
     user.pay_minimum, user.pay_target = body.pay_minimum, body.pay_target
     if user.timezone != body.timezone:
         user.timezone = body.timezone

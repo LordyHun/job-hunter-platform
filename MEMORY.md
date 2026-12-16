@@ -49,7 +49,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
   start-up check on arm64. No deployment step. In the repository's settings: CodeQL's default
   setup (Python, TypeScript, Actions), Dependabot alerts, secret scanning and push protection.
 
-**Verified:** 429 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 430 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -99,6 +99,18 @@ browser are left for the AI. One user until API keys are supported.
 Newest first.
 
 ### 2026-12-16
+
+- **`users.profile` is now `users.preferences`.** At the owner's request, after a diagram of the
+  tables made it look as if the profile didn't follow cv-gen. The column is the free text the
+  Profile page already calls Preferences; the profile in cv-gen's structure is in `cv_profiles`,
+  `cv_jobs` and `cv_roles`. Migration `2333666243a2` renames the column, and `GET` and
+  `PUT /account` now say `preferences`. The prompts are worded as before. The tracker import now
+  reports "Preferences imported". Verified on a separate project: ruff, mypy, Biome, `tsc` and 430
+  tests pass (1 new: the text survives the migration both ways). On a test copy with made-up data
+  on the old schema, starting the new api migrated it, the Profile page showed the text, saved an
+  edit and kept it after a reload, and a scout prompt built from it had the new text and no pay
+  figures. Not tried: a real AI run. Not deployed. Once it is, going back to earlier code also needs
+  `alembic downgrade cd5d05fef7c7`, since that code looks for the old column.
 
 - **Application forms, and facts that are only about the posting (issue 64).** The owner found a
   job whose contract read "Full-time employee; arrangement for ... B2B contracting not specified",

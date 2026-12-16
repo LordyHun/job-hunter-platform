@@ -39,8 +39,9 @@ class User(Base):
     username: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
     timezone: Mapped[str] = mapped_column(default="UTC")
-    # Free text about the candidate, added to every scout prompt.
-    profile: Mapped[str] = mapped_column(default="")
+    # What the user wants and how they can be hired, in their own words. Added to every prompt.
+    # Their experience is in cv_profiles, cv_jobs and cv_roles.
+    preferences: Mapped[str] = mapped_column(default="")
     # Gross euros per year, for each job's pay fit. Never sent to an AI.
     pay_minimum: Mapped[int | None]
     pay_target: Mapped[int | None]

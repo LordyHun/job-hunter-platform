@@ -146,9 +146,15 @@ def test_pay_expectations_are_saved_and_give_each_job_a_pay_fit(db, user, client
     [listed] = client.get("/api/jobs").json()
     assert (listed["pay_fit"], listed["pay_minimum_eur"]) == (None, 60_000)
 
-    body = {"timezone": "Europe/Athens", "profile": "", "pay_minimum": "60000", "pay_target": ""}
+    body = {
+        "timezone": "Europe/Athens",
+        "preferences": "Remote only",
+        "pay_minimum": "60000",
+        "pay_target": "",
+    }
     account = client.put("/api/account", json=body).json()
     assert (account["pay_minimum"], account["pay_target"]) == (60_000, None)
+    assert account["preferences"] == "Remote only"
     body |= {"pay_target": "80000"}
     client.put("/api/account", json=body)
     [listed] = client.get("/api/jobs").json()

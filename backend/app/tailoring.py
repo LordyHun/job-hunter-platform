@@ -299,7 +299,7 @@ def tailor(db: Session, run: Run, cv: TailoredCv) -> None:
         raise ProfileProblem(f"The template {cv.template!r} was deleted")
     if not cv.posting_text:
         cv.posting_text = posting_text(db.get_one(Job, cv.job_id))
-    run.prompt_text = build_prompt(profile, run.user.profile, cv.template, cv.posting_text)
+    run.prompt_text = build_prompt(profile, run.user.preferences, cv.template, cv.posting_text)
     db.commit()
     answer = RUNNERS[run.provider](run.prompt_text, run.model, SCHEMA, web=False)
     keep_answer(run, answer)
