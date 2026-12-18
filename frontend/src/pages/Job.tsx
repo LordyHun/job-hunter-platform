@@ -8,6 +8,7 @@ import {
   Loader,
   Popover,
   Select,
+  Spoiler,
   Stack,
   Table,
   Text,
@@ -121,6 +122,7 @@ export function Job() {
                 </Text>
               </Stack>
             </Card>
+            <PostingText key={job.id} job={job} />
             <ScoreHistory scores={job.scores} />
           </Stack>
         </Grid.Col>
@@ -316,6 +318,89 @@ function Notes({ job }: { job: JobDetail }) {
           </Group>
         </Stack>
       </form>
+    </Card>
+  );
+}
+
+// The posting's text that Read with AI and Tailor CV read. Pasting it helps when the page can't
+// be read, such as on LinkedIn; readings never replace pasted text.
+function PostingText({ job }: { job: JobDetail }) {
+  const send = useSend();
+  const [editing, { open, close }] = useDisclosure(false);
+  const pasted = !!job.posting_pasted_at;
+  const save = (text: string) =>
+    send.mutate(
+      { path: `/jobs/${job.id}/posting-text`, method: "PUT", body: { text } },
+      { onSuccess: close },
+    );
+  return (
+    <Card withBorder>
+      <Stack gap="xs">
+        <Group justify="space-between">
+          <Title order={4}>Posting text</Title>
+          {!editing && (
+            <Group gap="xs">
+              <Button size="xs" variant="default" onClick={open}>
+                {pasted ? "Edit" : "Paste posting text"}
+              </Button>
+              {pasted && (
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  color="red"
+                  loading={send.isPending}
+                  onClick={() => save("")}
+                >
+                  Remove
+                </Button>
+              )}
+            </Group>
+          )}
+        </Group>
+        <Text size="sm" c="dimmed">
+          {pasted
+            ? `Pasted by you, ${formatTime(job.posting_pasted_at)}. Read with AI and Tailor CV read this text, and readings never replace it.`
+            : job.posting_text
+              ? "Read from the posting. Paste the text instead if this is wrong or incomplete."
+              : "None saved. Paste it when the posting's page can't be read, such as on LinkedIn, then use Read with AI."}
+        </Text>
+        {editing ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(String(new FormData(e.currentTarget).get("text") ?? ""));
+            }}
+          >
+            <Stack gap="xs">
+              <Textarea
+                name="text"
+                aria-label="Posting text"
+                defaultValue={pasted ? (job.posting_text ?? "") : ""}
+                autosize
+                minRows={6}
+                maxRows={20}
+                data-autofocus
+              />
+              <Group>
+                <Button type="submit" size="xs" loading={send.isPending}>
+                  Save
+                </Button>
+                <Button size="xs" variant="default" onClick={close}>
+                  Cancel
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        ) : (
+          job.posting_text && (
+            <Spoiler maxHeight={96} showLabel="Show all" hideLabel="Show less">
+              <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {job.posting_text}
+              </Text>
+            </Spoiler>
+          )
+        )}
+      </Stack>
     </Card>
   );
 }

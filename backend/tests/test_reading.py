@@ -409,6 +409,43 @@ def test_ai_reads_the_web_when_the_page_cannot_be_read(db, user, web, ai):
     assert (job.company, job.title, job.profile_fit) == ("Acme", "Search Engineer", 81)
 
 
+def test_pasted_text_is_read_instead_of_the_page_and_never_replaced(db, user, web, ai):
+    # A recruiter's application form, shown only in a browser, with the posting on LinkedIn.
+    link = "https://apply.recruiter.test/apply/123"
+    web.pages[link] = "<h1>AI Engineer</h1><div id=app>Loading...</div>"
+    pasted = "Senior AI Engineer\n\nFully remote within Europe. B2B contract."
+    job = new_job(
+        user.id,
+        "Acme (client of a recruiter)",
+        "Senior AI Engineer",
+        link,
+        source="Added by you",
+        details={},
+        posting_text=pasted,
+        posting_pasted_at=reading.now(),
+    )
+    db.add(job)
+    db.commit()
+    ai.answer(company=job.company, title=job.title, contract_type=fact("B2B", "B2B contract."))
+    run = read_run(db, user, job_id=job.id)
+    assert run.status == "succeeded", run.error
+    assert run.error is None  # the unreadable page doesn't matter
+    assert (run.summary or "").startswith("Read from the text you pasted. Profile fit 81")
+    [call] = ai.calls
+    assert not call.web
+    assert "Fully remote within Europe. B2B contract." in call.prompt  # though under 200 characters
+    db.refresh(job)
+    assert (job.remote_rules, job.contract_type) == ("Remote in Europe", "B2B")  # quoted from it
+
+    # A page that can be read, and a scout's feed text, leave it as it was.
+    web.pages[link] = "<p>Build things</p>" * 50
+    run = read_run(db, user, job_id=job.id)
+    assert run.status == "succeeded", run.error
+    assert "Build things" not in ai.calls[1].prompt
+    db.refresh(job)
+    assert job.posting_text == pasted
+
+
 def test_a_link_without_company_and_title_fails_clearly(db, user, web, ai):
     ai.answer(company=None)
     run = read_run(db, user, url="https://acme.test/jobs/5")
@@ -502,3 +539,37 @@ def test_adding_with_company_and_title_can_read_too(client, db):
     assert response.json()["reading"] is True
     plain = client.post("/api/jobs", json={"company": "Acme", "title": "Baker"})
     assert plain.json()["reading"] is False
+
+
+def test_adding_with_pasted_text_reads_it_without_a_link(client, db, user):
+    body = {"company": "Acme", "title": "Engineer", "posting_text": "  Python, remote.\n "}
+    response = client.post("/api/jobs", json=body | {"read": {"provider": "codex"}})
+    assert response.status_code == 201
+    added = response.json()
+    assert (added["posting_text"], added["reading"]) == ("Python, remote.", True)
+    assert added["posting_pasted_at"]
+    too_long = body | {"title": "Baker", "posting_text": "x" * 20_001}
+    assert client.post("/api/jobs", json=too_long).status_code == 422
+    blank = client.post("/api/jobs", json=body | {"title": "Baker", "posting_text": " "}).json()
+    assert (blank["posting_text"], blank["posting_pasted_at"], blank["reading"]) == (
+        None,
+        None,
+        False,
+    )
+
+
+def test_pasting_and_removing_a_jobs_posting_text(client, db, user):
+    job = new_job(
+        user.id, "Acme", "Engineer", None, source="Remotive", details={}, posting_text="Feed"
+    )
+    db.add(job)
+    db.commit()
+    path = f"/api/jobs/{job.id}/posting-text"
+    pasted = client.put(path, json={"text": "From LinkedIn\n"}).json()
+    assert (pasted["posting_text"], pasted["source"]) == ("From LinkedIn", "Remotive")
+    assert pasted["posting_pasted_at"]
+    assert client.post(f"/api/jobs/{job.id}/read", json={"provider": "codex"}).status_code == 201
+    removed = client.put(path, json={"text": ""}).json()
+    assert (removed["posting_text"], removed["posting_pasted_at"]) == (None, None)
+    assert client.put(path, json={"text": "x" * 20_001}).status_code == 422
+    assert client.put("/api/jobs/999999/posting-text", json={"text": "x"}).status_code == 404

@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,13 +10,15 @@ from app.api.schedules import RunSummary
 from app.auth import CurrentUser, Db, get_owned
 from app.jobs import ApplicationStatus, add_event, find_job, mark_posting, new_job, refresh_status
 from app.links import clean_link, link_key
-from app.models import Company, Job, JobEvent, Prompt, Run, User
+from app.models import Company, Job, JobEvent, Prompt, Run, User, now
 from app.pay import pay_fit
 from app.scout.schedule import ACTIVE, READ
 from app.sources import web_link
 from app.sources.career_boards import board_from_url, board_link
 
 router = APIRouter(prefix="/jobs")
+
+PASTED_LENGTH = 20_000  # as much as is kept of a posting read from its page
 
 
 class JobSummary(BaseModel):
@@ -88,6 +90,8 @@ class JobDetail(JobSummary):
     # The careers board the posting is on, and the one the company is watched on, if any.
     posting_board: str | None = None
     company_board: str | None = None
+    posting_text: str | None
+    posting_pasted_at: datetime | None  # set when the user pasted posting_text
 
 
 class ReadIn(BaseModel):
@@ -116,6 +120,8 @@ class NewJob(BaseModel):
     company: str
     title: str
     url: HttpUrl | None = None
+    # The posting's text, pasted for a page that can't be read, such as LinkedIn's.
+    posting_text: str | None = Field(None, max_length=PASTED_LENGTH)
     read: ReadIn | None = None  # also read its posting and score it, with this AI
 
     @field_validator("url")
@@ -131,6 +137,10 @@ class NewJobFromLink(ReadIn):
     @classmethod
     def _usable_host(cls, url: HttpUrl) -> HttpUrl | None:
         return _usable_link(url)
+
+
+class PastedPosting(BaseModel):
+    text: str = Field(max_length=PASTED_LENGTH)  # empty removes it
 
 
 class JobUpdate(BaseModel):
@@ -180,6 +190,13 @@ def _detail(db: Session, job: Job) -> JobDetail:
     )
 
 
+def _paste(job: Job, text: str | None) -> None:
+    """Keeps a posting's text the user pasted. Without one, readings fill it in again."""
+    text = (text or "").strip()
+    job.posting_text = text or None
+    job.posting_pasted_at = now() if text else None
+
+
 def _read_run(db: Session, user: User, body: ReadIn, **target: object) -> Run:
     if body.prompt_id is not None:
         get_owned(db, Prompt, body.prompt_id, user)
@@ -224,10 +241,12 @@ def add_job(body: NewJob, user: CurrentUser, db: Db) -> JobDetail:
     if existing := find_job(db, user.id, body.company, body.title, url):
         raise HTTPException(409, f"Already tracked as {existing.company}: {existing.title}")
     job = new_job(user.id, body.company, body.title, url, source="Added by you", details={})
+    if body.posting_text:
+        _paste(job, body.posting_text)
     add_event(job, "found", "you")
     db.add(job)
     db.flush()
-    if body.read and url:
+    if body.read and (url or job.posting_text):
         _read_run(db, user, body.read, job_id=job.id)
     db.commit()
     return _detail(db, job)
@@ -288,6 +307,16 @@ def update_job(id: int, body: JobUpdate, user: CurrentUser, db: Db) -> JobDetail
 def set_posting(id: int, body: PostingChange, user: CurrentUser, db: Db) -> JobDetail:
     job = get_owned(db, Job, id, user)
     mark_posting(job, body.status, body.note)
+    db.commit()
+    return _detail(db, job)
+
+
+@router.put("/{id}/posting-text")
+def paste_posting(id: int, body: PastedPosting, user: CurrentUser, db: Db) -> JobDetail:
+    """Saves a posting's text the user pasted, which Read with AI then reads instead of the
+    link. Empty text removes it."""
+    job = get_owned(db, Job, id, user)
+    _paste(job, body.text)
     db.commit()
     return _detail(db, job)
 

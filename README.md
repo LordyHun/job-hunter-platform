@@ -77,12 +77,17 @@ how Claude and ChatGPT judge the same role:
 
 ### Adding a job from a link
 
-<img src="docs/images/add-job.png" width="380" align="right" alt="The Add a job form: a link, and company and title that may stay empty">
+<img src="docs/images/add-job.png" width="380" align="right" alt="The Add a job form: a recruiter's link, the posting's text pasted in, and the company and title">
 
 Found a role yourself? **Add job** takes a link alone. The app reads the posting without AI
 where it can: through the careers board's API, from the job data many pages carry for search
 engines, or from the page's text. Then an AI pulls out the facts, each with a quote, and scores
 the fit. A fact replaces a saved one only when its quote really is in the posting.
+
+Some postings can't be read: one on LinkedIn, say, whose only other link is a recruiter's
+application form. Paste the posting's text into **Posting text**, with the company and title. The
+AI then reads your text instead of the link, without searching the web, and later readings never
+replace it. A job's page has a **Posting text** card for pasting or changing it later.
 
 **Read with AI** does the same for a job you already have, with the AI and prompt you choose,
 and the timeline lists every change with the old value.
