@@ -111,6 +111,13 @@ Newest first.
   and Vite build, pass, and on the test copy both pages showed Live. Not tried: sorting by
   Posting, whose order is unchanged. No backend change, so the backend tests weren't run.
 
+- **Pull requests 69 and 66 deployed.** On the deployed api and worker, migrations `730f659342cb`
+  and `2333666243a2` are applied, `jobs.posting_pasted_at` and `users.preferences` exist, and the
+  preferences text came through. The served page has the Posting text card, and a job's detail has
+  `posting_text` and `posting_pasted_at`. Not tried: pasting a posting on the install, or a read run
+  on pasted text with a real AI. Going back to earlier code now needs
+  `alembic downgrade cd5d05fef7c7` first.
+
 - **Pull request 66 brought up to date with `main` and merged.** Pull request 69 had been merged
   first, and its migration `730f659342cb` and this one, `2333666243a2`, both followed
   `cd5d05fef7c7`. Merged `main` into the branch, kept both log entries, and pointed
