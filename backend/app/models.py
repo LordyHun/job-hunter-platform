@@ -199,8 +199,11 @@ class Job(Base):
     removed_by_user: Mapped[bool] = mapped_column(default=False)
     last_checked_at: Mapped[datetime | None]
     details: Mapped[dict] = mapped_column(default=dict)
-    # The posting's text from a job feed or career board, for tailoring a CV to it.
+    # The posting's text from a job feed, career board or page, for reading it and tailoring a CV
+    # to it, or pasted by the user.
     posting_text: Mapped[str | None]
+    # Set when the user pasted posting_text. Readings and scout runs then leave the text alone.
+    posting_pasted_at: Mapped[datetime | None]
     # The posting on its career board, when `url` is the company's own page showing that board.
     board_url: Mapped[str | None]
 

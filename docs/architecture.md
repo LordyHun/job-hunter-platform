@@ -383,7 +383,8 @@ erDiagram
         text application_status
         date follow_up_on
         text notes
-        text posting_text "the feed's text, for tailoring"
+        text posting_text "read from a feed, board or page, or pasted"
+        timestamptz posting_pasted_at "when you pasted posting_text"
         text board_url "the posting on the board an embedded page shows"
         timestamptz created_at
         timestamptz updated_at "any change but last_checked_at"
@@ -513,6 +514,8 @@ erDiagram
 |---|---|
 | `company`, `title`, `url`, `source`, `source_url`, `remote_rules`, the `pay_*` columns, `contract_type`, `posted_on`, `profile_fit`, `profile_fit_rationale`, `details` | the scout, Add job and the import. Read runs write all but `company`, `title`, `url` and the sources of a saved job |
 | `board_url` | posting checks and read runs |
+| `posting_text` | the scout and read runs, when they read a longer text, unless `posting_pasted_at` is set. Then only you, with Add job or the job page's Posting text card |
+| `posting_pasted_at` | you, when you paste or remove the posting's text |
 | `posting_status`, `failed_checks`, `last_checked_at` | posting checks, the scout, the import and the posting buttons |
 | `removed_by_user` | the posting buttons only |
 | `application_status` | never directly: it is recalculated from the timeline whenever an event is added or deleted |
@@ -556,6 +559,7 @@ Alembic migrations live in `backend/migrations/versions/`, and the api applies t
 | `a7e3f19c0d52` | `20261208_read_jobs.py` | `runs.job_id`, `runs.url`, `jobs.board_url` |
 | `f3a9c1d7e5b8` | `20261209_sent_postings.py` | `sent_postings` |
 | `cd5d05fef7c7` | `20261210_board_statistics.py` | `board_reads`, `sent_postings.source` and `company_id`, filled in for postings already sent from a watched board |
+| `730f659342cb` | `20261218_pasted_posting_text.py` | `jobs.posting_pasted_at` |
 
 The README shows how to generate a new one after changing `models.py`. A test runs `alembic check`
 after upgrading an empty database, so a model change without its migration fails CI. Alembic
@@ -739,6 +743,11 @@ GULP's API (its page only works in a browser), an embedded board through
 it has at least 500 characters. A run for a link that isn't saved yet creates the job from the
 company and title read, or from the AI's answer when only text was read. Code-read facts only fill
 empty fields.
+
+The AI reads `jobs.posting_text`, which a longer text read now replaces first, when it has at least
+200 characters. A text you pasted (`posting_pasted_at` set) is never replaced, by `fill_in` or by
+the scout's `_save_job`, and is read whatever its length. As with any saved text, problems reading
+the page then stay out of the run's `error`.
 
 The prompt has the chosen prompt's body, if any, the candidate sections as in a scout prompt, and
 one `<posting>` data section escaped like the scout's, with at most 15,000 characters of the
@@ -1005,12 +1014,13 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 | `GET /account` | | `{username, timezone, preferences, pay_minimum, pay_target}` |
 | `PUT /account` | `{timezone, preferences, pay_minimum?, pay_target?}` | Account. Pay expectations are gross euros per year, `""` or null for none, and the target can't be below the minimum. A new timezone moves every schedule's `next_run_at` |
 | `GET /jobs` | | JobSummary list, best profile fit first, then newest |
-| `POST /jobs` | `{company, title, url?, read?: {provider, model?, prompt_id?}}` | 201 JobDetail. 409 if already tracked. With `read` and a link, also queues a read run |
+| `POST /jobs` | `{company, title, url?, posting_text?, read?: {provider, model?, prompt_id?}}` | 201 JobDetail. 409 if already tracked. `posting_text` is pasted text, at most 20,000 characters. With `read` and a link or pasted text, also queues a read run |
 | `POST /jobs/from-link` | `{url, provider, model?, prompt_id?}` | 201 RunSummary of a queued read run, with `job_id` set when the link is already saved. 409 if that job or link is already being read |
 | `POST /jobs/{id}/read` | `{provider, model?, prompt_id?}` | 201 RunSummary. 422 without a link or posting text, 409 if already being read |
 | `GET /jobs/{id}` | | JobDetail |
 | `PATCH /jobs/{id}` | `{follow_up_on, notes}` | JobDetail |
 | `PUT /jobs/{id}/posting` | `{status: "open" or "removed", note?}` | JobDetail |
+| `PUT /jobs/{id}/posting-text` | `{text}` | JobDetail, with `posting_text` and `posting_pasted_at`. Saves pasted text, at most 20,000 characters; empty removes it |
 | `POST /jobs/{id}/events` | `{type, occurred_at?, note?}` | 201 JobDetail. `type` is an application status or `note` |
 | `DELETE /jobs/{id}/events/{event_id}` | | JobDetail. 409 for posting events |
 | `GET /prompts`, `POST /prompts` | `{name, body, feed_keywords, remote_from}` | Prompt list, or 201 Prompt |

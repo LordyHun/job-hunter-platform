@@ -74,6 +74,8 @@ export type JobDetail = Job & {
   // Links to the careers board the posting is on, and the one its company is watched on.
   posting_board: string | null;
   company_board: string | null;
+  posting_text: string | null; // from its feed, board or page, or pasted by you
+  posting_pasted_at: string | null; // when you pasted posting_text
 };
 
 export type Prompt = {

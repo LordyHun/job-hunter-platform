@@ -12,7 +12,7 @@ def test_migrations_match_the_models():
 
 def test_renaming_the_profile_text_to_preferences_keeps_it(db):
     config = Config("alembic.ini")
-    command.downgrade(config, "cd5d05fef7c7")
+    command.downgrade(config, "730f659342cb")
     try:
         with engine.begin() as connection:
             connection.execute(
@@ -25,7 +25,7 @@ def test_renaming_the_profile_text_to_preferences_keeps_it(db):
         with engine.connect() as connection:
             kept = connection.scalar(text("SELECT preferences FROM users"))
         assert kept == "Remote only.\nNo ad tech."
-        command.downgrade(config, "cd5d05fef7c7")
+        command.downgrade(config, "730f659342cb")
         with engine.connect() as connection:
             assert connection.scalar(text("SELECT profile FROM users")) == kept
     finally:

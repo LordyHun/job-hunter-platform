@@ -11,6 +11,7 @@ import {
   Stack,
   Table,
   Text,
+  Textarea,
   TextInput,
   UnstyledButton,
 } from "@mantine/core";
@@ -269,20 +270,26 @@ function AddJob() {
   const send = useSend<JobDetail | Run>();
   const navigate = useNavigate();
   const [link, setLink] = useState("");
+  const [text, setText] = useState("");
   const [read, setRead] = useState(true);
   const [runId, setRunId] = useState<number | null>(null);
   const { options, fields } = useReadOptions();
   if (runId !== null) return <Reading runId={runId} />;
+  const pasted = text.trim() !== "";
+  // A link alone is read for its company and title. Pasted text needs them typed in.
+  const fromLink = !!link && read && !pasted;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
         const named = !!(f.company && f.title);
-        if (!named && !(link && read)) {
+        if (!named && !fromLink) {
           notifications.show({
             color: "red",
-            message: "Enter the company and title, or read them from the link",
+            message: pasted
+              ? "Enter the company and title"
+              : "Enter the company and title, or read them from the link",
           });
           return;
         }
@@ -297,7 +304,8 @@ function AddJob() {
           company: f.company,
           title: f.title,
           url: link || null,
-          read: link && read ? options : null,
+          posting_text: pasted ? text : null,
+          read: (link || pasted) && read ? options : null,
         };
         send.mutate(
           { path: "/jobs", body },
@@ -315,16 +323,29 @@ function AddJob() {
           onChange={(e) => setLink(e.currentTarget.value)}
           data-autofocus
         />
+        <Textarea
+          label="Posting text"
+          description="Paste it when the posting's page can't be read, such as on LinkedIn. The AI then reads it instead of the link."
+          value={text}
+          onChange={(e) => setText(e.currentTarget.value)}
+          autosize
+          minRows={2}
+          maxRows={8}
+        />
         <Checkbox
           label="Read the posting and score it with AI"
-          description="Company and title are read from the link when you leave them empty."
+          description={
+            pasted
+              ? "Enter the company and title below."
+              : "Company and title are read from the link when you leave them empty."
+          }
           checked={read}
           onChange={(e) => setRead(e.currentTarget.checked)}
-          disabled={!link}
+          disabled={!link && !pasted}
         />
-        {link && read && fields}
-        <TextInput name="company" label="Company" required={!(link && read)} />
-        <TextInput name="title" label="Job title" required={!(link && read)} />
+        {(link || pasted) && read && fields}
+        <TextInput name="company" label="Company" required={!fromLink} />
+        <TextInput name="title" label="Job title" required={!fromLink} />
         <Button type="submit" loading={send.isPending}>
           Add
         </Button>

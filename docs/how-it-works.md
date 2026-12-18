@@ -138,7 +138,8 @@ pay text without figures, such as "Competitive".
 4. **By hand**, with **Add job** on the Jobs page. A link alone is enough: the app reads the
    posting and an AI scores it (see [Reading a job from its link](#reading-a-job-from-its-link)).
    Without a link, give the company and title. Use this for LinkedIn and levels.fyi too, which the
-   app doesn't search or open because their terms forbid automated access.
+   app doesn't search or open because their terms forbid automated access, and paste the
+   posting's text so the AI can read it.
 5. **The old tracker**, imported once from Excel (see [Importing the old tracker](#importing-the-old-tracker)).
 
 Postings from feeds and boards are only passed to the AI if they:
@@ -509,6 +510,22 @@ judged by, or your profile alone. The app remembers your last choice.
 Adding a link that is already saved reads that job again. If neither code nor the AI can tell the
 company and title, the run fails and says to add the job with them.
 
+### Posting text you paste
+
+Some postings can't be read: LinkedIn is never opened, and some links only lead to a recruiter's
+application form or a page that needs a browser. Paste the posting's text into **Posting text** on
+Add job, which then needs the company and title, or into the **Posting text** card on the job's
+page. A job needs no link at all then.
+
+- **Read with AI** reads your text instead of the link, whatever its length, and without web
+  search. The link's page is still read for facts the job doesn't have yet and for an Ashby or
+  Greenhouse application form, but the run doesn't report a page it couldn't read. Its summary
+  says "Read from the text you pasted".
+- Quotes are checked against your text, as against a posting read from its page.
+- Neither read runs nor the scout replace your text, as they do a posting's text read from a
+  feed, board or page when they find a longer one. **Tailor CV** reads it too.
+- **Remove** on the card deletes it, so the next reading fills the text in from the link again.
+
 ## Tailoring a CV
 
 The **Tailor CV** button on a job's page starts from a CV template and asks an AI, Claude or
@@ -526,8 +543,9 @@ flowchart LR
 ```
 
 1. The worker runs it like a scout run, one at a time, and it shows on the Runs page as Tailor CV.
-   The posting's text comes from the job feed or career board it was found on. Otherwise its page
-   is read, and if that fails the run says so and you can paste the posting.
+   The posting's text comes from the job feed or career board it was found on, or is the text you
+   pasted on the job's page. Otherwise its page is read, and if that fails the run says so and you
+   can paste the posting.
 2. The AI's note says why it picked what it did, and what the posting asks for that none of your
    items show. Items it named that don't exist are listed as warnings. A notification says when
    the picks are ready.

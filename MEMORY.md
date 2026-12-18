@@ -4,7 +4,7 @@ Shared memory for agents working on this repository: where the project stands, t
 it, and a log of the work. `AGENTS.md` says how to keep it current. Details about the owner's own
 install and data go in the git-ignored `private/MEMORY.md`.
 
-## Current state (2026-12-16)
+## Current state (2026-12-18)
 
 **Built**
 
@@ -30,7 +30,9 @@ install and data go in the git-ignored `private/MEMORY.md`.
 - Jobs from a link alone, and **Read with AI** on any job (issue 46, 2026-12-08): the posting is
   read without AI where its board or page allows, then an AI pulls out its facts with quotes and
   scores it. Embedded Ashby and Greenhouse boards (`?ashby_jid=`, `?gh_jid=`) are found and
-  checked through the board's API.
+  checked through the board's API. A posting that can't be read, such as one on LinkedIn, can
+  have its text pasted on Add job or the job's page (issue 68, 2026-12-18), which readings never
+  replace.
 - Pay as an advertised range with its value in euros per year at the ECB's reference rates, and
   pay notes (issue 28), and two scores per job: **profile fit** from the AI and **pay fit** from
   code, against the minimum and target pay on the Profile page (issue 45, 2026-12-09). Every
@@ -49,7 +51,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
   start-up check on arm64. No deployment step. In the repository's settings: CodeQL's default
   setup (Python, TypeScript, Actions), Dependabot alerts, secret scanning and push protection.
 
-**Verified:** 430 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 434 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -98,6 +100,33 @@ browser are left for the AI. One user until API keys are supported.
 
 Newest first.
 
+### 2026-12-18
+
+- **Pull request 66 brought up to date with `main` and merged.** Pull request 69 had been merged
+  first, and its migration `730f659342cb` and this one, `2333666243a2`, both followed
+  `cd5d05fef7c7`. Merged `main` into the branch, kept both log entries, and pointed
+  `2333666243a2`'s `down_revision` at `730f659342cb`, which is allowed because it had only been
+  applied to test copies. The migration test now goes down to `730f659342cb`. Verified on a
+  separate project: ruff, mypy, Biome, `tsc` and 434 tests pass, with one migration head.
+
+- **Pasted posting text (issue 68).** At the owner's request, after a job whose posting was only on
+  LinkedIn and whose application link was a recruiter's form on a hiring system: that page has the
+  title, a place and the form's questions, no description, and its text loads only in a browser.
+  Such a job got web search and a fit from its title alone. Now **Add job** has a **Posting text**
+  box (company and title are then needed, and no link is), and the job page has a **Posting text**
+  card to paste, edit or remove it. Migration `730f659342cb` adds `jobs.posting_pasted_at`. Pasted
+  text is read whatever its length and without web search, quotes are checked against it, and
+  neither read runs nor the scout replace it; `PUT /jobs/{id}/posting-text` saves it, and
+  `POST /jobs` takes `posting_text`. Read with AI now shows for a job with text but no link.
+  Verified: ruff, mypy, Biome, `tsc` and 433 tests pass (4 new), six checks each undid one piece and
+  saw a test fail, and the migration went down and up. In the browser on a made-up copy: a
+  recruiter-style job added with pasted text, its queued read run through the worker's own code with
+  only the page and the AI's answer staged (no web search, "Read from the text you pasted", facts
+  and pay from the text), edit, remove, pasting on a job without a link, and a phone-sized screen.
+  Retook `add-job.png` and `read-with-ai.png`; the other shots still match. Not tried: a real AI
+  run. Open: pull request 66's migration `2333666243a2` also follows `cd5d05fef7c7`, so whichever
+  merges second must point its `down_revision` at the other's.
+
 ### 2026-12-16
 
 - **`users.profile` is now `users.preferences`.** At the owner's request, after a diagram of the
@@ -110,7 +139,7 @@ Newest first.
   on the old schema, starting the new api migrated it, the Profile page showed the text, saved an
   edit and kept it after a reload, and a scout prompt built from it had the new text and no pay
   figures. Not tried: a real AI run. Not deployed. Once it is, going back to earlier code also needs
-  `alembic downgrade cd5d05fef7c7`, since that code looks for the old column.
+  `alembic downgrade 730f659342cb`, since that code looks for the old column.
 
 - **Application forms, and facts that are only about the posting (issue 64).** The owner found a
   job whose contract read "Full-time employee; arrangement for ... B2B contracting not specified",

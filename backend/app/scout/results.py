@@ -159,7 +159,7 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
     save_answer(job, found.pay)
     if found.pay.is_empty() and job.pay_minimum is None and listed and listed.salary:
         set_pay_text(job, listed.salary)  # the feed's or board's own figures
-    if listed and listed.description:
+    if listed and listed.description and not job.posting_pasted_at:
         job.posting_text = listed.description[:POSTING_TEXT_LENGTH]
     judged = {
         "Matched skills": ", ".join(found.matched_skills) or "None named",
