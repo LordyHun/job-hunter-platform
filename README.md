@@ -47,7 +47,8 @@ The page at the top: every job, best profile fit first. **To review** holds new 
 posting is still open, **In progress** your applications, **Closed** the rest, and **All**
 everything. Any column sorts, **Updated** brings what the last runs changed to the top, and
 **Hide pay below my minimum** leaves out jobs that publish lower pay while keeping those that
-publish none.
+publish none. The **Posting** badge says whether the job's ad is still up (**live**), and
+**Your status** where your application stands.
 
 **Run scout now** queues a search with the prompt and AI you pick, and **Check postings**
 visits every saved posting without AI. Under them: what the last scout run found and how much

@@ -102,6 +102,15 @@ Newest first.
 
 ### 2026-12-18
 
+- **An open posting shows as "live".** At the owner's request, after they took the Posting
+  column's "Open" badge for their application status and set three jobs' status again. The Jobs
+  list's badge and the company page's job table now say live; the data and API still say `open`,
+  and the Companies and Statistics columns that count postings still say Open. `how-it-works.md`
+  and the README's Jobs tour say what the Posting column shows, and `jobs.png` and `company.png`
+  were retaken from a test copy with made-up data. Verified: Biome, and the image build's `tsc`
+  and Vite build, pass, and on the test copy both pages showed Live. Not tried: sorting by
+  Posting, whose order is unchanged. No backend change, so the backend tests weren't run.
+
 - **Pull request 66 brought up to date with `main` and merged.** Pull request 69 had been merged
   first, and its migration `730f659342cb` and this one, `2333666243a2`, both followed
   `cd5d05fef7c7`. Merged `main` into the branch, kept both log entries, and pointed
