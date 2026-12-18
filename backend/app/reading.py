@@ -1,10 +1,11 @@
 """Reading one job from its link: its posting without AI where its board or page allows, then an
 AI's reading of the posting's facts and of how well the role fits the candidate.
 
-The AI's facts replace saved ones only when it quotes the posting for them, and the quote is
-checked against the posting's text. Without a quote they only fill in what is empty. Company and
-title stay as they are, since they are how the job is told apart, and the user's own fields are
-never touched.
+A posting text the user pasted is read instead of the page, whatever its length, and readings
+never replace it. The AI's facts replace saved ones only when it quotes the posting for them, and
+the quote is checked against the posting's text. Without a quote they only fill in what is empty.
+Company and title stay as they are, since they are how the job is told apart, and the user's own
+fields are never touched.
 """
 
 import json
@@ -140,8 +141,9 @@ def read_job(db: Session, run: Run) -> None:
         fill_in(job, read)
         db.commit()
 
+    pasted = bool(job and job.posting_pasted_at and job.posting_text)
     text = (job.posting_text if job else None) or read.text
-    text = text if len(text or "") >= MIN_POSTING_LENGTH else ""
+    text = text if pasted or len(text or "") >= MIN_POSTING_LENGTH else ""
     if text and not read.text:
         problems = []  # the saved posting is read instead, so the link didn't matter
     run.prompt_text = build_prompt(db, run, job, read, url, text)
@@ -163,7 +165,11 @@ def read_job(db: Session, run: Run) -> None:
         job = _add_job(db, run, url, reading.company, reading.title)
         fill_in(job, read)
     problems += save_reading(job, reading, f"{text}\n{read.form}", run)
-    where = read.how or ("the saved posting" if text else "the web")
+    where = (
+        "the text you pasted"
+        if pasted
+        else read.how or ("the saved posting" if text else "the web")
+    )
     run.summary = (
         f"Read from {where}. Profile fit {job.profile_fit}: {reading.profile_fit_rationale}"
     )
@@ -197,7 +203,7 @@ def fill_in(job: Job, read: ReadPosting) -> None:
             setattr(job, field, value)
     if posting and posting.salary and job.pay_minimum is None and not job.pay_notes:
         set_pay_text(job, posting.salary)
-    if len(read.text) > len(job.posting_text or ""):
+    if not job.posting_pasted_at and len(read.text) > len(job.posting_text or ""):
         job.posting_text = read.text
     if read.board_url:
         job.board_url = read.board_url

@@ -53,7 +53,7 @@ export function ReadWithAi({ job }: { job: JobDetail }) {
   const send = useSend();
   const [opened, { toggle, close }] = useDisclosure(false);
   const { options, fields } = useReadOptions();
-  if (!job.url) return null;
+  if (!job.url && !job.posting_text) return null;
   return (
     <Popover opened={opened} onChange={close} position="bottom-end" withArrow trapFocus>
       <Popover.Target>
@@ -64,9 +64,9 @@ export function ReadWithAi({ job }: { job: JobDetail }) {
       <Popover.Dropdown maw={420}>
         <Stack gap="xs">
           <Text size="sm">
-            The AI reads the posting, fills in its pay, remote rules, contract, level and
-            requirements, and scores how well it fits you. It replaces a saved fact only when it can
-            quote the posting, and the timeline shows what changed.
+            The AI reads the posting, or the text you pasted, fills in its pay, remote rules,
+            contract, level and requirements, and scores how well it fits you. It replaces a saved
+            fact only when it can quote the posting, and the timeline shows what changed.
           </Text>
           {fields}
           <Button
