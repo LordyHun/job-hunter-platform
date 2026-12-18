@@ -80,13 +80,13 @@ def merge(rows: list[dict]) -> dict:
 def import_tracker(db: Session, user: User, path: Path) -> Iterable[str]:
     """Yields a line for everything worth reviewing. Safe to run again."""
     workbook = load_workbook(path, read_only=True, data_only=True)
-    if not user.profile:
-        user.profile = "\n".join(
+    if not user.preferences:
+        user.preferences = "\n".join(
             f"{field}: {value}"
             for field, value, *_ in workbook["Profile"].iter_rows(values_only=True)
             if field and value and field not in WORKBOOK_FIELDS
         )
-        yield "Profile imported"
+        yield "Preferences imported"
 
     header, *cells = workbook["Jobs"].iter_rows(values_only=True)
     rows: list[dict] = [dict(zip(header, row, strict=False)) for row in cells if any(row)]

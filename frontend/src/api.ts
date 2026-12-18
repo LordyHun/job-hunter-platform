@@ -4,7 +4,7 @@ import { MutationCache, QueryClient, useMutation, useQuery } from "@tanstack/rea
 export type Account = {
   username: string;
   timezone: string;
-  profile: string;
+  preferences: string;
   pay_minimum: number | null; // gross euros per year
   pay_target: number | null;
 };

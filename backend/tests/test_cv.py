@@ -189,6 +189,7 @@ def test_digest_has_experience_but_no_contact_details_or_hidden_jobs(profile):
 
 
 def test_scout_prompt_carries_the_digest_without_contact_details(db, user, schedule, profile):
+    user.preferences = "Contracts from the EU only."
     run = new_run(schedule, "manual")
     run.started_at = datetime.now(UTC)
     db.add(run)
@@ -196,6 +197,7 @@ def test_scout_prompt_carries_the_digest_without_contact_details(db, user, sched
 
     text = build_prompt(db, run).text
 
+    assert "# About the candidate\n\nContracts from the EU only.\n" in text
     assert "## Experience and skills" in text
     assert "Built event streams." in text
     for value in ("Robin", "555", "robin@", "Springfield", "robin.sample.test"):

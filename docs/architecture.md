@@ -282,7 +282,7 @@ erDiagram
         text username UK
         text password_hash
         text timezone "IANA name"
-        text profile "added to every prompt"
+        text preferences "added to every prompt"
         int pay_minimum "gross euros per year"
         int pay_target
         timestamptz last_posting_check_at
@@ -613,7 +613,7 @@ XML-style tags:
 <your prompt>
 
 # About the candidate
-<your profile>
+<your preferences>
 
 ## Experience and skills          only when a detailed profile exists
 <headline, summary, skills, highlights, visible jobs with their items, education>
@@ -1011,8 +1011,8 @@ of validation errors with status 422. The interactive OpenAPI page is at `/api/d
 |---|---|---|
 | `POST /login` | `{username, password}` | Account, and sets the session. 401 if wrong |
 | `POST /logout` | | 204 |
-| `GET /account` | | `{username, timezone, profile, pay_minimum, pay_target}` |
-| `PUT /account` | `{timezone, profile, pay_minimum?, pay_target?}` | Account. Pay expectations are gross euros per year, `""` or null for none, and the target can't be below the minimum. A new timezone moves every schedule's `next_run_at` |
+| `GET /account` | | `{username, timezone, preferences, pay_minimum, pay_target}` |
+| `PUT /account` | `{timezone, preferences, pay_minimum?, pay_target?}` | Account. Pay expectations are gross euros per year, `""` or null for none, and the target can't be below the minimum. A new timezone moves every schedule's `next_run_at` |
 | `GET /jobs` | | JobSummary list, best profile fit first, then newest |
 | `POST /jobs` | `{company, title, url?, posting_text?, read?: {provider, model?, prompt_id?}}` | 201 JobDetail. 409 if already tracked. `posting_text` is pasted text, at most 20,000 characters. With `read` and a link or pasted text, also queues a read run |
 | `POST /jobs/from-link` | `{url, provider, model?, prompt_id?}` | 201 RunSummary of a queued read run, with `job_id` set when the link is already saved. 409 if that job or link is already being read |
@@ -1177,6 +1177,6 @@ Remove the filter once an upgrade of FastAPI includes the fix.
 | `test_blocked_sites.py` | Recognising blocked links, redirects, checks, rechecks, the prompt and Claude's deny rules |
 | `test_importer.py` | The tracker import |
 | `test_notifications.py` | Each kind of notification, telling things once, never failing a run for them, and the API |
-| `test_migrations.py` | The migrations match the models |
+| `test_migrations.py` | The migrations match the models, and the preferences keep their text when their column is renamed |
 | `test_companies.py` | Adding, listing, editing, renaming and deleting companies, statistics from timelines, reading a website and drawing its logo |
 | `test_cv.py` | Importing and exporting cv-gen files, checks of hidden and deleted items, no contact details in prompts, the profile and tailoring APIs, the whole tailor run |

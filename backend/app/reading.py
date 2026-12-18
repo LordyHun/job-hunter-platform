@@ -87,7 +87,7 @@ SCHEMA = json.dumps(JobReading.model_json_schema())
 TEMPLATE = """\
 {criteria}# About the candidate
 
-{profile}
+{preferences}
 
 {experience}
 
@@ -224,7 +224,7 @@ def build_prompt(
             if run.prompt
             else ""
         ),
-        profile=user.profile.strip() or "Nothing provided.",
+        preferences=user.preferences.strip() or "Nothing provided.",
         experience=(
             f"## Experience and skills\n\n{cv_profile.digest(detailed)}" if detailed else ""
         ),

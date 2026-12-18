@@ -83,9 +83,9 @@ function Preferences({ account }: { account: Account }) {
           experience. Leave out contact details: the AI visits web pages while it works.
         </Text>
         <Textarea
-          name="profile"
+          name="preferences"
           label="Preferences"
-          defaultValue={account.profile}
+          defaultValue={account.preferences}
           autosize
           minRows={10}
           maxRows={30}

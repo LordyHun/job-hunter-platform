@@ -51,7 +51,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
   start-up check on arm64. No deployment step. In the repository's settings: CodeQL's default
   setup (Python, TypeScript, Actions), Dependabot alerts, secret scanning and push protection.
 
-**Verified:** 433 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 434 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -102,6 +102,13 @@ Newest first.
 
 ### 2026-12-18
 
+- **Pull request 66 brought up to date with `main` and merged.** Pull request 69 had been merged
+  first, and its migration `730f659342cb` and this one, `2333666243a2`, both followed
+  `cd5d05fef7c7`. Merged `main` into the branch, kept both log entries, and pointed
+  `2333666243a2`'s `down_revision` at `730f659342cb`, which is allowed because it had only been
+  applied to test copies. The migration test now goes down to `730f659342cb`. Verified on a
+  separate project: ruff, mypy, Biome, `tsc` and 434 tests pass, with one migration head.
+
 - **Pasted posting text (issue 68).** At the owner's request, after a job whose posting was only on
   LinkedIn and whose application link was a recruiter's form on a hiring system: that page has the
   title, a place and the form's questions, no description, and its text loads only in a browser.
@@ -121,6 +128,18 @@ Newest first.
   merges second must point its `down_revision` at the other's.
 
 ### 2026-12-16
+
+- **`users.profile` is now `users.preferences`.** At the owner's request, after a diagram of the
+  tables made it look as if the profile didn't follow cv-gen. The column is the free text the
+  Profile page already calls Preferences; the profile in cv-gen's structure is in `cv_profiles`,
+  `cv_jobs` and `cv_roles`. Migration `2333666243a2` renames the column, and `GET` and
+  `PUT /account` now say `preferences`. The prompts are worded as before. The tracker import now
+  reports "Preferences imported". Verified on a separate project: ruff, mypy, Biome, `tsc` and 430
+  tests pass (1 new: the text survives the migration both ways). On a test copy with made-up data
+  on the old schema, starting the new api migrated it, the Profile page showed the text, saved an
+  edit and kept it after a reload, and a scout prompt built from it had the new text and no pay
+  figures. Not tried: a real AI run. Not deployed. Once it is, going back to earlier code also needs
+  `alembic downgrade 730f659342cb`, since that code looks for the old column.
 
 - **Application forms, and facts that are only about the posting (issue 64).** The owner found a
   job whose contract read "Full-time employee; arrangement for ... B2B contracting not specified",
