@@ -27,7 +27,7 @@ import { formatDate, formatTime, STATUSES } from "../labels";
 import { companyPath, Logo } from "./Companies";
 import { Fit } from "./Jobs";
 
-const POSTING = { open: "Open", unverified: "Unverified", removed: "Removed" };
+const POSTING = { open: "Live", unverified: "Unverified", removed: "Removed" };
 
 export function Company() {
   const { key = "" } = useParams();

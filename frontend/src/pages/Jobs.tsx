@@ -48,18 +48,19 @@ const VIEWS = {
 type View = keyof typeof VIEWS;
 
 const POSTING_COLORS = {
-  open: "green",
+  live: "green",
   unverified: "yellow",
   "not found once": "orange",
   removed: "red",
   "removed by you": "red",
 };
 
-// A second failed check in a row marks the posting as removed.
+// A second failed check in a row marks the posting as removed. An open posting shows as live,
+// so that it isn't read as your application status.
 const postingLabel = (job: Job): keyof typeof POSTING_COLORS => {
   if (job.removed_by_user) return "removed by you";
   if (job.failed_checks > 0 && job.posting_status !== "removed") return "not found once";
-  return job.posting_status;
+  return job.posting_status === "open" ? "live" : job.posting_status;
 };
 
 type Column = { sortBy?: (job: Job) => string | number | null; highestFirst?: boolean };

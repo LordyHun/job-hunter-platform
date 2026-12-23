@@ -54,6 +54,11 @@ The Jobs page has four views:
 | Closed | Everything else: rejected, ghosted, withdrawn or not proceeding, plus removed postings and excluded companies you never applied to |
 | All | Every job |
 
+The **Posting** column shows what the checks last saw of the job's ad: **live** while it is
+up, then **not found once**, **unverified**, **removed** or **removed by you** (see
+[Posting status](#posting-status)). It says nothing about your application, which is under
+**Your status**.
+
 Each job has two scores from 0 to 100, shown as badges ("?" when unknown):
 
 - **Profile** is the AI's judgement of how well your experience and skills fit the role. Pay,
@@ -332,7 +337,7 @@ scout run asks the AI to look at up to 10 of them, those that failed once coming
 ```mermaid
 stateDiagram-v2
     direction LR
-    state "open" as open
+    state "live" as open
     state "not found once" as once
     state "removed" as removed
     state "unverified" as unverified
@@ -349,6 +354,7 @@ stateDiagram-v2
     removed --> open: Mark as open
 ```
 
+- **An open posting shows as live**, so that it isn't taken for your application status.
 - **Two failed checks in a row** remove a posting, so one bad moment on a website doesn't lose a
   job. In between, the job shows the orange "not found once" label.
 - **One open result reopens it.** Removed jobs are checked too, and a job found open again gets
