@@ -179,6 +179,16 @@ Before any of this, pay saved in a currency whose exchange rate wasn't known yet
 euros (`pay.convert_missing`). An error there is logged and never fails the run.
 
 The posting check commits after each job, so its results survive even if the AI step fails later.
+So does `save_results`: each job the AI found is saved on its own, and a run that fails partway
+keeps the ones before that, which its counts include. Its application form is read before
+anything is written, so nothing stays locked while the app is online. If the user adds the same job
+just before the scout does, the unique constraint refuses the scout's, which then looks it up again
+and updates the user's. The other way round, `POST /jobs` answers 409.
+
+When a run fails, the session is rolled back before anything else, because after a failed write
+nothing can be read from it. For a database error, the run keeps the database's own message,
+without the statement.
+
 Notifications are saved after the run itself. An error while making them is logged and rolled
 back, and never changes the run or stops the worker's loop.
 

@@ -1,4 +1,6 @@
+from app.api import jobs
 from tests.conftest import log_in, make_user
+from tests.test_scout import add_just_before
 
 
 def test_login_is_required(db, user):
@@ -23,6 +25,14 @@ def test_status_change_adds_one_event(client):
     assert [e["type"] for e in job["events"]] == ["applied", "found"]  # backdated
     job = client.delete(f"/api/jobs/{job['id']}/events/{job['events'][0]['id']}").json()
     assert job["application_status"] == "new"
+
+
+def test_adding_a_job_that_was_just_saved_says_it_is_tracked(client, monkeypatch):
+    add_just_before(monkeypatch, jobs, "Engineer")
+    response = client.post("/api/jobs", json={"company": "Acme GmbH", "title": "Engineer"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Already tracked as Acme GmbH: Engineer"}
+    assert len(client.get("/api/jobs").json()) == 1
 
 
 def test_you_can_mark_a_posting_removed_and_open(client):

@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.schedules import RunSummary
@@ -235,17 +236,27 @@ def list_jobs(user: CurrentUser, db: Db) -> list[JobSummary]:
     ]
 
 
+def _already_tracked(job: Job) -> HTTPException:
+    return HTTPException(409, f"Already tracked as {job.company}: {job.title}")
+
+
 @router.post("", status_code=201)
 def add_job(body: NewJob, user: CurrentUser, db: Db) -> JobDetail:
     url = str(body.url) if body.url else None
     if existing := find_job(db, user.id, body.company, body.title, url):
-        raise HTTPException(409, f"Already tracked as {existing.company}: {existing.title}")
+        raise _already_tracked(existing)
     job = new_job(user.id, body.company, body.title, url, source="Added by you", details={})
     if body.posting_text:
         _paste(job, body.posting_text)
     add_event(job, "found", "you")
     db.add(job)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as e:  # saved since it was looked up, such as by a scout
+        db.rollback()
+        if existing := find_job(db, user.id, body.company, body.title, url):
+            raise _already_tracked(existing) from e
+        raise
     if body.read and (url or job.posting_text):
         _read_run(db, user, body.read, job_id=job.id)
     db.commit()
