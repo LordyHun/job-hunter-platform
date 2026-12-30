@@ -51,7 +51,7 @@ install and data go in the git-ignored `private/MEMORY.md`.
   start-up check on arm64. No deployment step. In the repository's settings: CodeQL's default
   setup (Python, TypeScript, Actions), Dependabot alerts, secret scanning and push protection.
 
-**Verified:** 434 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
+**Verified:** 438 backend tests, ruff, mypy, Biome and the TypeScript check pass, and CI passes on
 GitHub. Each feature was also tried in the browser on a separate test copy. The owner's install
 runs on a Mac.
 
@@ -99,6 +99,23 @@ browser are left for the AI. One user until API keys are supported.
 ## Log
 
 Newest first.
+
+### 2026-12-29
+
+- **A scout no longer loses its jobs when one is added while it saves (issue 71).** The whole answer
+  was saved in one transaction, so a job the user added in between broke the unique constraint and
+  took the scout's other jobs with it. The error handler then failed too, since it read `run.id`
+  before rolling back, and the run ended as "Stopped before it finished". Now each job is committed
+  on its own, its application form is read before anything is written, and a job added in the
+  meantime is updated like any saved one. `execute` rolls back first and keeps the database's own
+  message without the statement, and `POST /jobs` answers 409 instead of 500 when a scout was first.
+  A scout that fails partway now keeps the jobs it had saved. No migration. Verified: ruff, mypy and
+  438 tests pass (4 new), and seven checks each undid one piece and saw a test fail. The issue's
+  reproduction, with a request from another thread during the save, ends right in both orders. That
+  was outside Docker (Python 3.15.0b4, Postgres 16); ruff, mypy and the 438 tests then passed on the
+  real images too. Not tried: a real AI run. Open: a read run that adds a job from its link can
+  still fail if the user adds the same one in the moment between its look-up and its insert. That
+  matters more with a second worker (issue 67).
 
 ### 2026-12-18
 

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app import companies, notifications, pay
@@ -137,9 +138,11 @@ def execute(db: Session, run: Run) -> None:
                 scout(db, run)
         run.status = "succeeded"
     except (Exception, RunTooLong) as e:
+        db.rollback()  # first, because after a failed write even run.id can't be read
         log.exception("Run %s failed", run.id)
-        db.rollback()
-        run.status, run.error = "failed", str(e)[:2000]
+        # The database's own message, without the statement and all its values.
+        error = e.orig if isinstance(e, DBAPIError) else e
+        run.status, run.error = "failed", str(error)[:2000]
         if isinstance(e, RunnerError) and e.usage:
             run.usage_after = e.usage
     run.usage_after = plan_usage(run.provider) or run.usage_after

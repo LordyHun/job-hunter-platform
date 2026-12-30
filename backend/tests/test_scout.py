@@ -8,8 +8,9 @@ import pytest
 from sqlalchemy import func, select
 
 from app import reading, tailoring
+from app.db import SessionLocal
 from app.facts import FACT_RULES
-from app.jobs import add_event, new_job
+from app.jobs import add_event, new_job, record_score
 from app.models import Company, Job, Notification, Run, now
 from app.pay import set_pay_text
 from app.scout import prompt_builder, results, worker
@@ -170,7 +171,11 @@ def test_removed_job_reopens_when_advertised_under_a_new_link(db, user, scout, p
     assert (run.jobs_new, job.posting_status, job.url) == (0, "open", "https://acme.test/3")
 
 
-def test_checks_and_scouts_leave_a_posting_you_removed_alone(db, user, scout, page_checks):
+def test_checks_and_scouts_leave_a_posting_you_removed_alone(
+    db, user, scout, page_checks, monkeypatch
+):
+    # Only a saved job's form is read.
+    monkeypatch.setattr(results, "read_form", lambda url: pytest.fail(f"Read the form of {url}"))
     job = new_job(user.id, "Acme", "Engineer", "https://acme.test/1", source="test", details={})
     job.posting_status, job.removed_by_user = "removed", True
     db.add(job)
@@ -261,6 +266,76 @@ def test_scout_links_lose_tracking_and_bad_names_are_skipped(db, user, scout):
     )
     assert db.scalars(select(Job.url)).all() == ["https://acme.test/jobs/12345"]
     assert run.error == "Skipped Trick: not a web link"
+
+
+ROCKET = {"title": "Rocket Engineer", "url": "https://acme.test/jobs/11111"}
+ROVER = {"title": "Rover Engineer", "url": "https://acme.test/jobs/33333"}
+
+
+def add_just_before(monkeypatch, module, title: str) -> None:
+    """Someone else saves the job after `module` has found nothing, right before it adds it."""
+    make = module.new_job
+    added: list[int] = []
+
+    def new(user_id, company, job_title, url, **values):
+        if job_title == title and not added:
+            with SessionLocal() as other:
+                theirs = new_job(user_id, company, title, url, source="Added by you", details={})
+                theirs.notes = "Mine"
+                other.add(theirs)
+                other.commit()
+                added.append(theirs.id)
+        return make(user_id, company, job_title, url, **values)
+
+    monkeypatch.setattr(module, "new_job", new)
+
+
+def test_a_job_added_while_a_scout_saves_it_is_updated(db, scout, monkeypatch):
+    add_just_before(monkeypatch, results, "Engineer")
+    read = []
+
+    def form(url):
+        read.append(url)
+        return ""
+
+    monkeypatch.setattr(results, "read_form", form)
+    run = scout(found(**ROCKET), found(), found(**ROVER))
+    assert (run.status, run.error) == ("succeeded", None)
+    assert (run.jobs_new, run.jobs_updated) == (2, 1)
+    job = db.scalars(select(Job).where(Job.title == "Engineer")).one()
+    assert (job.source, job.notes, job.profile_fit) == ("Added by you", "Mine", 90)
+    assert db.scalar(select(func.count(Job.id))) == 3
+    assert len(read) == 3  # nothing is read again to save it a second time
+
+
+def test_a_scout_saves_each_job_before_it_looks_at_the_next(scout, monkeypatch):
+    """So that nobody adding the same job has to wait for the rest of the answer."""
+    saved = []
+
+    def check(url, boards):
+        with SessionLocal() as other:
+            saved.append(other.scalar(select(func.count(Job.id))))
+        return "unclear"
+
+    monkeypatch.setattr(posting_check, "check_posting", check)
+    scout(found(**ROCKET), found(), found(**ROVER))
+    assert saved == [0, 1, 2]
+
+
+def test_a_failed_write_keeps_the_jobs_before_it_and_says_what_went_wrong(db, scout, monkeypatch):
+    def record(job, *args):
+        if job.title == "Engineer":
+            job.source = None  # which the database refuses, however often it is tried
+        record_score(job, *args)
+
+    monkeypatch.setattr(results, "record_score", record)
+    run = scout(found(**ROCKET), found(), found(**ROVER))
+    assert run.status == "failed"
+    assert run.finished_at is not None
+    assert run.error is not None
+    assert run.error.startswith('null value in column "source"')
+    assert "INSERT INTO" not in run.error  # the statement, with everything about the job
+    assert (run.jobs_new, db.scalars(select(Job.title)).all()) == (1, ["Rocket Engineer"])
 
 
 def test_a_run_cut_off_is_marked_failed_at_the_next_tick(db, user, schedule):

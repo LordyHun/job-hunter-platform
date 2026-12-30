@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.facts import CONTRACT, stated
@@ -120,12 +121,26 @@ def save_results(
 
 
 def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -> str | None:
-    """Returns why the job was skipped, if it was."""
+    """Commits the job on its own, so that nobody adding the same one waits for the others, and a
+    problem with a later one doesn't lose it. Returns why it was skipped, if it was."""
+    job = find_job(db, run.user_id, found.company, found.title, found.url)
+    if job and job.removed_by_user:
+        return f"Skipped {found.company}: you marked this job removed"
+    terms = hiring_terms(read_form(found.url))  # goes online, so before anything is written
+    try:
+        _write_job(db, run, found, postings, terms)
+        db.commit()
+    except IntegrityError:  # added by someone else since it was looked up, so update theirs
+        db.rollback()
+        _write_job(db, run, found, postings, terms)
+        db.commit()
+    return None
+
+
+def _write_job(db: Session, run: Run, found: FoundJob, postings: list[Posting], terms: str) -> None:
     job = find_job(db, run.user_id, found.company, found.title, found.url)
     number = found.listed_posting
     listed = postings[number - 1] if number and 0 < number <= len(postings) else None
-    if job and job.removed_by_user:
-        return f"Skipped {found.company}: you marked this job removed"
     if job:
         run.jobs_updated += 1
         if job.posting_status == "removed":  # advertised again, usually with a new link
@@ -169,8 +184,6 @@ def _save_job(db: Session, run: Run, found: FoundJob, postings: list[Posting]) -
         ],
     }
     job.details = {**job.details, "Evidence": found.evidence, **judged}
-    if terms := hiring_terms(read_form(found.url)):
+    if terms:
         job.details = {**job.details, DETAIL: terms}
     record_score(job, found.profile_fit, found.profile_fit_rationale, "scout", run, judged)
-    db.flush()  # so a duplicate later in the same answer finds this job
-    return None
